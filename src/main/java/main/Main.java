@@ -11,8 +11,8 @@ public class Main {
     private static final long TWO_MINUTES = 120000;
 
     public static void main(String[] args) {
-
-/*            runAllTests(
+/*
+         runAllTests(
                     TablutFEN.fromFEN("x2sss2x/4s4/4w4/s3w3s/sswwkwwss/s3w3s/4w4/4s4/x2sss2x"),
                     Piece.WHITE,
                     "Startstellung"
@@ -20,14 +20,16 @@ public class Main {
 
  */
 
-            runAllTests(
-                    TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/ssr1kww1s/s3w3s/3w5/4s4/x2sss2x"),
-                    Piece.BLACK,
-                    "Mittelspiel"
-            );
+
+
+        runAllTests(
+                TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/sss1kww1s/s3w3s/3w5/4s4/x2sss2x"),
+                Piece.BLACK,
+                "Mittelspiel"
+        );
+
 
 /*
-
         runAllTests(
                 TablutFEN.fromFEN("x3s3x/9/4w4/8s/s1sk1w1ss/s1wsw4/9/9/x7x"),
                 Piece.BLACK,
@@ -35,8 +37,6 @@ public class Main {
         );
 
  */
-
-
     }
 
     private static void runAllTests(Board board, int player, String name) {
@@ -85,7 +85,6 @@ public class Main {
         long endMM = System.currentTimeMillis();
 
         printIterativeResult(bestMM, endMM - startMM, false);
-
  */
 
         System.out.println("\nAlpha-Beta mit Cutoffs, Tiefe 4:");
@@ -144,7 +143,7 @@ public class Main {
         Zug bestAB = IterativeDeepening.searchAlphaBeta(state, TWO_MINUTES);
         long endAB = System.currentTimeMillis();
 
-        printIterativeResult(bestAB, endAB - startAB, false);
+        printIterativeResult(bestAB, endAB - startAB, true);
     }
 
 
@@ -176,6 +175,9 @@ public class Main {
         System.out.println("Bewertung: " + value);
         System.out.println("Untersuchte Stellungen: " + nodes);
         System.out.println("Zeit: " + timeUsedMs + " ms");
+        System.out.println("(+QS: calls=" + AlphaBeta.quiescenceCalls +
+                " maxDepth=" + AlphaBeta.getMaxQuiescenceDepth +
+                " deltaPrunes=" + AlphaBeta.deltaPruneCount + ")");
     }
 
     private static String zugToString(Zug z) {

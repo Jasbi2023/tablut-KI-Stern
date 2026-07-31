@@ -22,24 +22,27 @@ public class GeneticAlgorithm {
     private static final int POPULATION_SIZE = 20;
     private static final int GENERATIONS = 20;
     private static final double ELITE_FRACTION = 0.2;      // Top 20% behalten
-    private static final double MUTATION_RATE = 0.15;      // Wahrscheinlichkeit pro Gen
+    private static final double MIN_MUTATION_RATE = 0.03;//min Mutation
+    private static final double MAX_MUTATION_RATE = 0.2; //max Mutation
+    private static final int STAGNATION_LIMIT = 5; //nach 5 Generationen ohne Verbesserung wird die max Rate erreicht
     private static final double MUTATION_SIGMA = 0.15;     // Sigma als Anteil der Gen-Range
+    //Bei der adaptiven Crossover-Rate wurde der genetische Algorithmus so erweitert, dass Crossover nicht mehr
+    // automatisch bei jedem Elternpaar durchgeführt wird:
+    private static final double MIN_CROSSOVER_RATE = 0.60;
+    private static final double MAX_CROSSOVER_RATE = 0.95;
     private static final int TOURNAMENT_POOL_MIN = 4;
 
     private static final String LOG_FILE = "evolution_log.csv";
     private static final String BEST_WEIGHTS_FILE = "best_weights.txt";
 
     private final Random rng = new Random();
-
-    public static void main(String[] args) throws IOException {
-        new GeneticAlgorithm().run();
-    }
-
     private static final double CONVERGENCE_THRESHOLD = 0.95; // Beasley Kap. 2.4: 95%
 
-    public void run() throws IOException {
+    public Individual run() throws IOException {
         Population population = new Population(POPULATION_SIZE, rng);
         Individual overallBest = null;
+        int stagnation = 0;
+        double bestFitnessSoFar = Double.NEGATIVE_INFINITY;
 
         try (PrintWriter log = new PrintWriter(new FileWriter(LOG_FILE))) {
             log.println("generation,bestFitness,avgFitness,worstFitness,wins,draws,losses,timeouts,bestWeights");
@@ -51,6 +54,12 @@ public class GeneticAlgorithm {
                 List<Individual> sorted = population.sortedByFitnessDescending();
 
                 Individual genBest = sorted.get(0);
+                if (genBest.fitness > bestFitnessSoFar) {
+                    bestFitnessSoFar = genBest.fitness;
+                    stagnation = 0;
+                } else {
+                    stagnation++;
+                }
                 double avg = population.averageFitness();
                 double worst = sorted.get(sorted.size() - 1).fitness;
 
@@ -64,6 +73,26 @@ public class GeneticAlgorithm {
 
                 if (overallBest == null || genBest.fitness > overallBest.fitness) {
                     overallBest = cloneAsBest(genBest);
+
+                    /*
+                     * Baseline auf das neue beste Individuum umstellen: ab
+                     * jetzt spielt jede Fitness-Auswertung gegen den
+                     * stärksten bisher gefundenen Gegner statt dauerhaft
+                     * gegen die ursprünglichen Default-Gewichte. Ohne das
+                     * würde die Fitness sättigen, sobald die Population
+                     * den Default zuverlässig schlägt, und es gäbe keinen
+                     * Druck mehr, sich weiter zu verbessern.
+                     *
+                     * Alle bisher berechneten fitness-Werte wurden gegen
+                     * den ALTEN Gegner gemessen und sind daher nicht mehr
+                     * vergleichbar - die gesamte aktuelle Population muss
+                     * deshalb neu bewertet werden, auch bereits als
+                     * "evaluated" markierte Individuen.
+                     */
+                    Fitness.setBaseline(overallBest.weights.copy());
+                    for (Individual ind : sorted) {
+                        ind.evaluated = false;
+                    }
                 }
 
                 System.out.printf(
@@ -77,17 +106,23 @@ public class GeneticAlgorithm {
                         describeWeights(genBest.weights));
                 log.flush();
 
-                // Beasley Kap. 2.4 / Figur 1
+                // Beasley Kap. 2.4 / Figur 1: zusätzlich zur festen Generationenzahl
+                // abbrechen, wenn die Population bereits konvergiert ist - weiteres
+                // Rechnen würde kaum noch etwas verändern
                 if (population.isConverged(CONVERGENCE_THRESHOLD)) {
                     System.out.println("Population konvergiert nach Generation " + generation + " - Abbruch.");
                     break;
                 }
                 if (generation < GENERATIONS) {
-                    population = nextGeneration(sorted);
+                    double mutationRate = adaptiveMutationRate(stagnation);
+                    double crossoverRate = adaptiveCrossoverRate(stagnation);
+
+                    population = nextGeneration(sorted, mutationRate, crossoverRate);
                 }
             }
         }
         saveBestWeights(overallBest);
+        return overallBest;
     }
 
     private void evaluatePopulation(Population population) {
@@ -103,15 +138,25 @@ public class GeneticAlgorithm {
         }
     }
 
-    private Population nextGeneration(List<Individual> sortedParents) {
+    private Population nextGeneration(List<Individual> sortedParents, double mutationRate, double crossoverRate) {
+
         int eliteCount = Math.max(1, (int) Math.round(POPULATION_SIZE * ELITE_FRACTION));
         List<Individual> nextIndividuals = new ArrayList<>(POPULATION_SIZE);
 
+        // Elitismus: die Besten unverändert (als echte Kopie, kein Aliasing) übernehmen.
+        // Fitness + evaluated werden mitkopiert, da die Gewichte identisch sind und
+        // Fitness.evaluate() deterministisch denselben Wert liefern würde - so
+        // wird die teure Self-Play-Auswertung für diese Individuen nicht wiederholt.
         for (int i = 0; i < eliteCount && i < sortedParents.size(); i++) {
             Individual parent = sortedParents.get(i);
             Individual eliteCopy = new Individual(parent.weights.copy());
             eliteCopy.fitness = parent.fitness;
-            eliteCopy.evaluated = true;
+            // War der Elternteil (z.B. durch einen Baseline-Wechsel in
+            // run()) als "nicht mehr evaluated" markiert, muss das auch
+            // für die Kopie gelten - sonst würde die Elite mit einem
+            // fitness-Wert weiterleben, der gegen den alten Gegner
+            // gemessen wurde.
+            eliteCopy.evaluated = parent.evaluated;
             eliteCopy.wins = parent.wins;
             eliteCopy.draws = parent.draws;
             eliteCopy.losses = parent.losses;
@@ -126,19 +171,41 @@ public class GeneticAlgorithm {
             Individual parentA = tournamentSelect(matingPool);
             Individual parentB = tournamentSelect(matingPool);
 
-            EvaluationWeights[] children = crossover(parentA.weights, parentB.weights);
+            EvaluationWeights[] children;
 
-            EvaluationWeights child1 = children[0].mutate(rng, MUTATION_RATE, MUTATION_SIGMA);
+            if (rng.nextDouble() < crossoverRate) {
+                children = crossover(parentA.weights, parentB.weights);
+            } else {
+                children = new EvaluationWeights[]{
+                        parentA.weights.copy(),
+                        parentB.weights.copy()
+                };
+            }
+            EvaluationWeights child1 = children[0].mutate(rng, mutationRate, MUTATION_SIGMA);
             nextIndividuals.add(new Individual(child1));
 
             // Zweites, komplementäres Kind nur einfügen, wenn noch Platz ist
             if (nextIndividuals.size() < POPULATION_SIZE) {
-                EvaluationWeights child2 = children[1].mutate(rng, MUTATION_RATE, MUTATION_SIGMA);
+                EvaluationWeights child2 = children[1].mutate(rng, mutationRate, MUTATION_SIGMA);
                 nextIndividuals.add(new Individual(child2));
             }
         }
 
         return Population.fromIndividuals(nextIndividuals);
+    }
+
+    private double adaptiveMutationRate(int stagnation) {
+        double progress = Math.min(1.0, stagnation / (double) STAGNATION_LIMIT);
+
+        return MIN_MUTATION_RATE
+                + progress * (MAX_MUTATION_RATE - MIN_MUTATION_RATE);
+    }
+
+    private double adaptiveCrossoverRate(int stagnation) {
+        double progress = Math.min(1.0, stagnation / (double) STAGNATION_LIMIT);
+
+        return MAX_CROSSOVER_RATE
+                - progress * (MAX_CROSSOVER_RATE - MIN_CROSSOVER_RATE);
     }
 
     // Turnier-Selektion: zwei zufällige Kandidaten, der bessere gewinnt
@@ -148,26 +215,29 @@ public class GeneticAlgorithm {
         return a.fitness >= b.fitness ? a : b;
     }
 
-    private EvaluationWeights[] crossover(EvaluationWeights parentA, EvaluationWeights parentB) {
-        int[] a = parentA.toArray();
-        int[] b = parentB.toArray();
-        int[] child1 = new int[EvaluationWeights.GENE_COUNT];
-        int[] child2 = new int[EvaluationWeights.GENE_COUNT];
+    /**
+     * Uniform Crossover auf Gen-Ebene: erzeugt aus zwei Eltern ZWEI komplementäre Kinder
+     * Jedes Gen kommt bei Kind 1 zufällig von A oder B - Kind 2 bekommt für dasselbe Gen automatisch den jeweils
+     ANDEREN Elternteil
+     * Das nutzt die Rekombination vollständig aus statt die komplementäre Hälfte der Information zu verwerfen.
+     */
+    private EvaluationWeights[] crossover(
+            EvaluationWeights parentA,
+            EvaluationWeights parentB
+    ) {
+        EvaluationWeights childA = parentA.copy();
+        EvaluationWeights childB = parentB.copy();
 
-        for (int i = 0; i < child1.length; i++) {
+        for (int i = 0; i < EvaluationWeights.GENE_COUNT; i++) {
             if (rng.nextBoolean()) {
-                child1[i] = a[i];
-                child2[i] = b[i];
-            } else {
-                child1[i] = b[i];
-                child2[i] = a[i];
+                int valueA = parentA.getGeneValue(i);
+                int valueB = parentB.getGeneValue(i);
+
+                childA.setGeneValue(i, valueB);
+                childB.setGeneValue(i, valueA);
             }
         }
-
-        return new EvaluationWeights[] {
-                EvaluationWeights.fromArray(child1),
-                EvaluationWeights.fromArray(child2)
-        };
+        return new EvaluationWeights[]{childA, childB};
     }
 
     private Individual cloneAsBest(Individual source) {
@@ -190,7 +260,7 @@ public class GeneticAlgorithm {
         return sb.toString();
     }
 
-    /*
+    /**
      * Schreibt die besten gefundenen Gewichte in eine Textdatei, formatiert für EvaluationWeights.DEFAULT
      * Nutzt EvaluationWeights.geneName(i) statt einer eigenen, separat gepflegten Namensliste
      */

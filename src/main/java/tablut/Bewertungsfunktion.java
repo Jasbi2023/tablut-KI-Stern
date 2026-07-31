@@ -1,5 +1,6 @@
 package tablut;
 
+import KI.Spielphase;
 import KI.evoLernen.EvaluationWeights;
 import spielregeln.Zuggenerator;
 
@@ -93,6 +94,46 @@ public class Bewertungsfunktion {
 
         return score;
     }
+    public static int evaluatePhaseAware(GameState state, EvaluationWeights w) {
+        Spielphase phase = detectPhase(state);
+        Board b = state.getBoard();
+
+        int score = evaluateWeighted(state, w);
+
+        int[] king = Board.findKing(b);
+        if (king == null) {
+            return -10000;
+        }
+
+        int kingDistance = distanceToClosestCorner(king[0], king[1]);
+
+        switch (phase) {
+            case STARTSTELLUNG:
+
+                if (king[0] == 4 && king[1] == 4) {
+                    score -= 300;
+                }
+                score += evaluateBlackWalls(b, w) / 2;
+                break;
+
+            case MITTELSPIEL:
+                // Mittelspiel: normale Bewertung reicht meistens.
+                score += evaluateOpenLines(b, king[0], king[1], w);
+                break;
+
+            case ENDSPIEL:
+                // Endspiel: Königsnähe zur Ecke und Fluchtwege stärker gewichten.
+                score -= kingDistance * w.kingDistance;
+                score += evaluateOpenLines(b, king[0], king[1], w) * 2;
+
+                if (kingCanReachCorner(b, king[0], king[1])) {
+                    score += w.escapeBonus * 2;
+                }
+                break;
+        }
+
+        return score;
+    }
 
     private static int distanceToClosestCorner(int r, int c) {
         int d1 = r + c;
@@ -141,8 +182,6 @@ public class Bewertungsfunktion {
         if(isKingNextToThrone(kingR,kingC)){
             return -blackNeighbors * blackNeighbors * w.kingSafety * 2;
         }
-
-        // Normalfall: schwarze Nachbarn sind sehr gefährlich.
         return -blackNeighbors * blackNeighbors * w.kingSafety;
     }
 
@@ -303,7 +342,6 @@ public class Bewertungsfunktion {
                 }
             }
         }
-
         return penalty;
     }
 
@@ -323,7 +361,6 @@ public class Bewertungsfunktion {
                 return true;
             }
         }
-
         return false;
     }
 
@@ -371,7 +408,6 @@ public class Bewertungsfunktion {
                 if (b.isForbiddenFor(r, c, Piece.BLACK)) {
                     break;
                 }
-
                 r += d[0];
                 c += d[1];
             }
@@ -394,6 +430,9 @@ public class Bewertungsfunktion {
                     continue;
                 }
                 int distToKing = Math.abs(r - kingR) + Math.abs(c - kingC);
+
+                // Weiße Figuren in Königsnähe sind nützlich als Eskorte.
+                // Je näher, desto stärker der Bonus.
                 if (distToKing <= 2) {
                     score += (3 - distToKing) * w.whiteEscort;
                 }
@@ -401,6 +440,7 @@ public class Bewertungsfunktion {
                     adjacentWhiteToKing++;
                     score += w.whiteKingSupport;
                 }
+
                 int friendlyNeighbors = countFriendlyNeighbors(b, r, c, Piece.WHITE);
 
                 if (friendlyNeighbors > 0) {
@@ -415,7 +455,6 @@ public class Bewertungsfunktion {
             }
             return score;
     }
-
 
     // NEU: Teamplay Schwarz
     // - Schwarze Figuren sollen nicht einzeln jagen.
@@ -434,13 +473,11 @@ public class Bewertungsfunktion {
                 }
                 int distToKing = Math.abs(r - kingR) + Math.abs(c - kingC);
 
-                // Schwarze Figuren in Königsnähe erhöhen Druck.
                 if (distToKing <= 3) {
                     score -= (4 - distToKing) * w.blackKingPressure;
                     blackNearKing++;
                 }
 
-                // Schwarze Figuren sollen ebenfalls verbunden agieren.
                 int friendlyNeighbors = countFriendlyNeighbors(b, r, c, Piece.BLACK);
 
                 if (friendlyNeighbors > 0) {
@@ -450,17 +487,15 @@ public class Bewertungsfunktion {
                 }
             }
         }
-        // Je mehr schwarze Figuren nahe am König sind, desto stärker der koordinierte Druck.
+        // Je mehr schwarze Figuren nahe am König sind, desto stärker der koordinierte Druck
         score -= blackNearKing * blackNearKing * w.blackKingPressure;
 
-        // Gegenüberliegende schwarze Figuren um den König sind sehr gefährlich.
         score += evaluateOppositeBlackPressure(b, kingR, kingC, w);
-
-        // Schwarz soll offene Fluchtlinien blockieren können.
         score += evaluateBlackEscapeBlocking(b, kingR, kingC, w);
 
         return score;
     }
+
 
     // NEU: Verbundene Figuren zählen
     private static int countFriendlyNeighbors(Board b, int r, int c, int color) {
@@ -503,10 +538,6 @@ public class Bewertungsfunktion {
         if (left) blackNeighbors++;
         if (right) blackNeighbors++;
 
-        /*
-            * Wenn der König neben dem Thron steht, ist hoher Nachbarschaftsdruck
-            * besonders gefährlich.
-            */
         if (isKingNextToThrone(kingR, kingC) && blackNeighbors >= 2) {
             score -= blackNeighbors * w.blackEncirclement;
         } else if (blackNeighbors >= 2) {
@@ -560,4 +591,62 @@ public class Bewertungsfunktion {
         }
         return count;
     }
+
+    public static Spielphase detectPhase(GameState state) {
+        Board b = state.getBoard();
+
+        int whiteCount = 0;
+        int blackCount = 0;
+        int kingR = -1;
+        int kingC = -1;
+
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+                int piece = b.get(r, c);
+
+                if (piece == Piece.WHITE) {
+                    whiteCount++;
+                } else if (piece == Piece.BLACK) {
+                    blackCount++;
+                } else if (piece == Piece.KING) {
+                    kingR = r;
+                    kingC = c;
+                }
+            }
+        }
+
+        if (kingR == -1) {
+            return Spielphase.ENDSPIEL;
+        }
+
+        int totalPieces = whiteCount + blackCount + 1;
+        int capturedPieces = 25 - totalPieces;
+        int kingDistance = distanceToClosestCorner(kingR, kingC);
+
+        boolean kingOnOrNearThrone =
+                (kingR == 4 && kingC == 4) ||
+                        (kingR == 3 && kingC == 4) ||
+                        (kingR == 5 && kingC == 4) ||
+                        (kingR == 4 && kingC == 3) ||
+                        (kingR == 4 && kingC == 5);
+
+        boolean fewPiecesCaptured = capturedPieces <= 3;
+        boolean almostAllPiecesPresent = totalPieces >= 22;
+
+        boolean fewPiecesLeft = totalPieces <= 12;
+        boolean kingNearCorner = kingDistance <= 2;
+        boolean kingStronglySurrounded = countAdjBlack(b, kingR, kingC) >= 3;
+
+        if (fewPiecesLeft || kingNearCorner || kingStronglySurrounded) {
+            return Spielphase.ENDSPIEL;
+        }
+
+        if (almostAllPiecesPresent && fewPiecesCaptured && kingOnOrNearThrone) {
+            return Spielphase.STARTSTELLUNG;
+        }
+
+        return Spielphase.MITTELSPIEL;
+    }
+
+
 }

@@ -1,0 +1,31 @@
+Bestes Individuum, Fitness = 2605.0
+
+// Zum Übernehmen, z.B. im Konstruktor von EvaluationWeights:
+whiteMaterial = 15;
+blackMaterial = 30;
+kingDistance = 44;
+kingLeaveThrone = 234;
+blackNeighbor = 15;
+whiteMobility = 5;
+blackMobility = 8;
+kingMobility = 10;
+kingSafety = 215;
+kingThroneDanger = 192;
+escapeBonus = 5701;
+whiteDangerPenalty = 308;
+blackWallWeight = 4;
+openLineBonus = 739;
+sandwichDanger = 1221;
+whitePST = 1;
+blackPST = 3;
+kingPST = 3;
+whiteKingSupport = 0;
+whiteEscort = 67;
+whiteConnection = 44;
+whiteIsolationPenalty = 160;
+whiteBlocksKingPenalty = 39;
+blackKingPressure = 125;
+blackEncirclement = 568;
+blackConnection = 0;
+blackIsolationPenalty = 86;
+blackEscapeBlock = 487;

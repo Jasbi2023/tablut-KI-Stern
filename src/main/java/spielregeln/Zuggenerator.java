@@ -125,30 +125,92 @@ public class Zuggenerator {
         for (int[] dir : dirs) {
             int victimRow = move.toRow + dir[0];
             int victimCol = move.toCol + dir[1];
-            int behindRow = victimRow + dir[0];
-            int behindCol = victimCol + dir[1];
 
-            if (!board.isInside(victimRow, victimCol) || !board.isInside(behindRow, behindCol)) {
+            if (!board.isInside(victimRow, victimCol)) {
                 continue;
             }
 
             int victim = board.get(victimRow, victimCol);
 
+            if (victim == Piece.KING) {
+                if (player == Piece.BLACK
+                        && kingWouldBeCaptured(board, victimRow, victimCol)) {
+                    return true;
+                }
+                continue;
+            }
+
             // Kein Gegner = kein Schlag
-            if (victim == Piece.EMPTY || victim == piece || victim == Piece.KING && player == Piece.WHITE) {
+            if (victim == Piece.EMPTY || victim == piece) {
+                continue;
+            }
+
+            int behindRow = victimRow + dir[0];
+            int behindCol = victimCol + dir[1];
+
+            if (!board.isInside(behindRow, behindCol)) {
                 continue;
             }
 
             int behind = board.get(behindRow, behindCol);
 
-            // Einklemmung prüfen
-            if (behind == piece ||                                     // eigener Stein
-                    behind == Piece.KING && player == Piece.BLACK ||       // König hilft Schwarz
-                    board.isThrone(behindRow, behindCol) ||                 // Thron als Wand
-                    board.isCorner(behindRow, behindCol)) {                 // Ecke als Wand
+            if (behind == piece || board.isCorner(behindRow, behindCol)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean kingWouldBeCaptured(Board board, int kingRow, int kingCol) {
+        if (board.isThrone(kingRow, kingCol)) {
+            return isBlackAt(board, kingRow - 1, kingCol)
+                    && isBlackAt(board, kingRow + 1, kingCol)
+                    && isBlackAt(board, kingRow, kingCol - 1)
+                    && isBlackAt(board, kingRow, kingCol + 1);
+        }
+
+        if (isAdjacentToThrone(kingRow, kingCol)) {
+            return countBlackNeighbors(board, kingRow, kingCol) >= 3;
+        }
+
+        boolean vertical =
+                isBlackOrCorner(board, kingRow - 1, kingCol)
+                        && isBlackOrCorner(board, kingRow + 1, kingCol);
+
+        boolean horizontal =
+                isBlackOrCorner(board, kingRow, kingCol - 1)
+                        && isBlackOrCorner(board, kingRow, kingCol + 1);
+
+        return vertical || horizontal;
+    }
+
+    private static boolean isAdjacentToThrone(int r, int c) {
+        return (r == 3 && c == 4)
+                || (r == 5 && c == 4)
+                || (r == 4 && c == 3)
+                || (r == 4 && c == 5);
+    }
+
+    private static int countBlackNeighbors(Board board, int r, int c) {
+        int count = 0;
+
+        if (isBlackAt(board, r - 1, c)) count++;
+        if (isBlackAt(board, r + 1, c)) count++;
+        if (isBlackAt(board, r, c - 1)) count++;
+        if (isBlackAt(board, r, c + 1)) count++;
+
+        return count;
+    }
+
+    private static boolean isBlackOrCorner(Board board, int r, int c) {
+        if (board.isCorner(r, c)) {
+            return true;
+        }
+
+        return board.isInside(r, c) && board.get(r, c) == Piece.BLACK;
+    }
+
+    private static boolean isBlackAt(Board board, int r, int c) {
+        return board.isInside(r, c) && board.get(r, c) == Piece.BLACK;
     }
 }

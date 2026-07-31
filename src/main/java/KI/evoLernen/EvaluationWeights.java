@@ -25,24 +25,32 @@ public class EvaluationWeights {
     public int whitePST = 1;
     public int blackPST = 1;
     public int kingPST = 1;
-    public static EvaluationWeights DEFAULT = new EvaluationWeights();
+    public static final EvaluationWeights DEFAULT = new EvaluationWeights();
 
+    //======================================================AB HIER NEW
+
+    // ================================================================
     //NEW: Teamplay Weiß
+    // ================================================================
     public int whiteKingSupport = 90;
     public int whiteEscort = 25;
     public int whiteConnection = 15;
     public int whiteIsolationPenalty = 35;
     public int whiteBlocksKingPenalty = 80;
 
-
+    // ================================================================
     //NEW: Teamplay Schwarz
+    // ================================================================
     public int blackKingPressure = 35;
     public int blackEncirclement = 180;
     public int blackConnection = 12;
     public int blackIsolationPenalty = 25;
     public int blackEscapeBlock = 140;
 
+    // ================================================================
     // NEW: Gene-Vektor-Darstellung für den Genetic Algorithm
+    // ================================================================
+
     private static final class GeneSpec {
         final String name;
         final int defaultValue;
@@ -156,7 +164,43 @@ public class EvaluationWeights {
 
     //benötigt für Elitismus
     public EvaluationWeights copy() {
-        return fromArray(this.toArray());
+        EvaluationWeights copy = new EvaluationWeights();
+
+        copy.whiteMaterial = whiteMaterial;
+        copy.blackMaterial = blackMaterial;
+        copy.kingDistance = kingDistance;
+        copy.kingLeaveThrone = kingLeaveThrone;
+        copy.blackNeighbor = blackNeighbor;
+
+        copy.whiteMobility = whiteMobility;
+        copy.blackMobility = blackMobility;
+        copy.kingMobility = kingMobility;
+
+        copy.kingSafety = kingSafety;
+        copy.kingThroneDanger = kingThroneDanger;
+        copy.escapeBonus = escapeBonus;
+        copy.whiteDangerPenalty = whiteDangerPenalty;
+        copy.blackWallWeight = blackWallWeight;
+        copy.openLineBonus = openLineBonus;
+        copy.sandwichDanger = sandwichDanger;
+
+        copy.whitePST = whitePST;
+        copy.blackPST = blackPST;
+        copy.kingPST = kingPST;
+
+        copy.whiteKingSupport = whiteKingSupport;
+        copy.whiteEscort = whiteEscort;
+        copy.whiteConnection = whiteConnection;
+        copy.whiteIsolationPenalty = whiteIsolationPenalty;
+        copy.whiteBlocksKingPenalty = whiteBlocksKingPenalty;
+
+        copy.blackKingPressure = blackKingPressure;
+        copy.blackEncirclement = blackEncirclement;
+        copy.blackConnection = blackConnection;
+        copy.blackIsolationPenalty = blackIsolationPenalty;
+        copy.blackEscapeBlock = blackEscapeBlock;
+
+        return copy;
     }
     public static int clampGene(int index, int value) {
         return Math.max(GENES[index].min, Math.min(GENES[index].max, value));
@@ -174,7 +218,12 @@ public class EvaluationWeights {
         return GENES[index].name;
     }
 
-
+    /*
+     * Erzeugt einen Gewichtssatz, bei dem JEDES Gen unabhängig gleichverteilt über seinen gesamten erlaubten Bereich
+     * [min, max] gewürfelt wird - für maximale Diversität in der Startpopulation
+       (Exploration, siehe Beasley Kap. 4.3 / MathWorks GA-Doku: die Startpopulation soll den Suchraum breit abdecken,
+       nicht eng um einen einzelnen Referenzpunkt streuen)
+     */
     public static EvaluationWeights randomUniform(Random rng) {
         int[] genes = new int[GENE_COUNT];
         for (int i = 0; i < GENE_COUNT; i++) {
@@ -185,20 +234,121 @@ public class EvaluationWeights {
         return fromArray(genes);
     }
 
-    public EvaluationWeights mutate(Random rng, double perGeneRate, double sigmaFraction) {
-        int[] genes = this.toArray();
+    ///ÄNDERUNG FÜR VERBESSERUNG:
+    /// VORHER: toArray/fromArray --> massiver Garbage-Collector-Overhead
+    /// JETZT: ersetzen + einführung hilsmethoden, get/setGeneValue
 
-        for (int i = 0; i < genes.length; i++) {
-            if (rng.nextDouble() < perGeneRate) {
-                int min = minGene(i);
-                int max = maxGene(i);
-                int range = max - min;
-
-                int change = (int) Math.round(rng.nextGaussian() * range * sigmaFraction);
-                genes[i] = clampGene(i, genes[i] + change);
-            }
+    /*
+     * Erzeugt eine mutierte Kopie DIESES Gewichtssatzes: jedes Gen wird mit Wahrscheinlichkeit perGeneRate gaußverteilt
+       um seinen AKTUELLEN Wert (nicht um DEFAULT!) verändert und an [min, max] geklemmt
+     * sigmaFraction skaliert die Standardabweichung relativ zur erlaubten Spannweite des jeweiligen Gens
+     * Mutation im Sinne von Beasley 2.3: sie wird NACH dem Crossover auf das fertige Kind angewendet, nicht davor, und wirkt
+       lokal um die vom Crossover geerbten Werte, nicht um einen globalen Referenzpunkt.
+     */
+    public EvaluationWeights mutate(
+            Random rng,
+            double perGeneRate,
+            double sigmaFraction
+    ) {
+        if (rng == null) {
+            throw new IllegalArgumentException("rng darf nicht null sein");
         }
+        if (perGeneRate < 0.0 || perGeneRate > 1.0) {
+            throw new IllegalArgumentException(
+                    "perGeneRate muss zwischen 0 und 1 liegen");
+        }
+        if (sigmaFraction < 0.0) {
+            throw new IllegalArgumentException(
+                    "sigmaFraction darf nicht negativ sein"
+            );
+        }
+        EvaluationWeights child = copy();
 
-        return fromArray(genes);
+        for (int i = 0; i < GENE_COUNT; i++) {
+            if (rng.nextDouble() >= perGeneRate) {
+                continue;
+            }
+            int min = minGene(i);
+            int max = maxGene(i);
+            int range = max - min;
+
+            int change = (int) Math.round(
+                    rng.nextGaussian() * range * sigmaFraction
+            );
+            int currentValue = child.getGeneValue(i);
+            int newValue = clampGene(i, currentValue + change);
+            child.setGeneValue(i, newValue);
+        }
+        return child;
+    }
+
+    // Hilfsmethode, um den Wert eines Gens per Index ohne Array-Erzeugung zu lesen
+    int getGeneValue(int index) {
+        switch (index) {
+            case 0: return whiteMaterial;
+            case 1: return blackMaterial;
+            case 2: return kingDistance;
+            case 3: return kingLeaveThrone;
+            case 4: return blackNeighbor;
+            case 5: return whiteMobility;
+            case 6: return blackMobility;
+            case 7: return kingMobility;
+            case 8: return kingSafety;
+            case 9: return kingThroneDanger;
+            case 10: return escapeBonus;
+            case 11: return whiteDangerPenalty;
+            case 12: return blackWallWeight;
+            case 13: return openLineBonus;
+            case 14: return sandwichDanger;
+            case 15: return whitePST;
+            case 16: return blackPST;
+            case 17: return kingPST;
+            case 18: return whiteKingSupport;
+            case 19: return whiteEscort;
+            case 20: return whiteConnection;
+            case 21: return whiteIsolationPenalty;
+            case 22: return whiteBlocksKingPenalty;
+            case 23: return blackKingPressure;
+            case 24: return blackEncirclement;
+            case 25: return blackConnection;
+            case 26: return blackIsolationPenalty;
+            case 27: return blackEscapeBlock;
+            default: throw new IndexOutOfBoundsException();
+        }
+    }
+
+    void setGeneValue(int index, int value) {
+        switch (index) {
+            case 0: whiteMaterial = value; break;
+            case 1: blackMaterial = value; break;
+            case 2: kingDistance = value; break;
+            case 3: kingLeaveThrone = value; break;
+            case 4: blackNeighbor = value; break;
+            case 5: whiteMobility = value; break;
+            case 6: blackMobility = value; break;
+            case 7: kingMobility = value; break;
+            case 8: kingSafety = value; break;
+            case 9: kingThroneDanger = value; break;
+            case 10: escapeBonus = value; break;
+            case 11: whiteDangerPenalty = value; break;
+            case 12: blackWallWeight = value; break;
+            case 13: openLineBonus = value; break;
+            case 14: sandwichDanger = value; break;
+            case 15: whitePST = value; break;
+            case 16: blackPST = value; break;
+            case 17: kingPST = value; break;
+            case 18: whiteKingSupport = value; break;
+            case 19: whiteEscort = value; break;
+            case 20: whiteConnection = value; break;
+            case 21: whiteIsolationPenalty = value; break;
+            case 22: whiteBlocksKingPenalty = value; break;
+            case 23: blackKingPressure = value; break;
+            case 24: blackEncirclement = value; break;
+            case 25: blackConnection = value; break;
+            case 26: blackIsolationPenalty = value; break;
+            case 27: blackEscapeBlock = value; break;
+            default:
+                throw new IndexOutOfBoundsException();
+        }
     }
 }

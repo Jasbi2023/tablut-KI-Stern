@@ -2,11 +2,14 @@ package tablut;
 
 import KI.TT.ZobristHashing;
 import spielregeln.Zuggenerator;
+import spielregeln.SchlagRegeln;
 
 public class GameState {
 
     private Board board;
     private int currentPlayer;
+    private long zobristHash;
+    private static final SchlagRegeln schlagRegeln = new SchlagRegeln();
 
     private static final Zuggenerator gen = new Zuggenerator();
 
@@ -18,24 +21,28 @@ public class GameState {
         final int[] capturedCols = new int[4];
         final int[] capturedPieces = new int[4];
         int capturedCount = 0;
+        final long previousHash;
 
-        Undo(Zug move, int movedPiece, int previousPlayer) {
+        Undo(Zug move, int movedPiece, int previousPlayer, long previousHash) {
             this.move = move;
             this.movedPiece = movedPiece;
             this.previousPlayer = previousPlayer;
+            this.previousHash = previousHash;
         }
     }
 
     public GameState(Board b, int currentPlayer) {
         this.board = b;
         this.currentPlayer = currentPlayer;
+        this.zobristHash = ZobristHashing.hash(this);
     }
 
     @Override
     public GameState clone() {
-        return new GameState(this.board.clone(), this.currentPlayer);
+        GameState copy = new GameState(this.board.clone(), this.currentPlayer);
+        copy.zobristHash = this.zobristHash;
+        return copy;
     }
-
     public Board getBoard() {
         return board;
     }
@@ -45,9 +52,8 @@ public class GameState {
     }
 
     public long getZobristHash() {
-        return ZobristHashing.hash(this);
+        return zobristHash;
     }
-
     public void switchPlayer() {
         currentPlayer = currentPlayer == Piece.WHITE ? Piece.BLACK : Piece.WHITE;
     }
@@ -88,19 +94,31 @@ public class GameState {
 
     public Undo makeMove(Zug z) {
         int piece = board.get(z.fromRow, z.fromCol);
-        Undo undo = new Undo(z, piece, currentPlayer);
+
+        Undo undo = new Undo(z, piece, currentPlayer, zobristHash);
+
+        // Figur vom Startfeld aus dem Hash entfernen
+        zobristHash ^= ZobristHashing.pieceKey(z.fromRow, z.fromCol, piece);
 
         board.set(z.fromRow, z.fromCol, Piece.EMPTY);
+
+        // Figur auf Zielfeld setzen und in Hash hinzufügen
         board.set(z.toRow, z.toCol, piece);
+        zobristHash ^= ZobristHashing.pieceKey(z.toRow, z.toCol, piece);
 
         captureAround(board, z.toRow, z.toCol, piece, undo);
 
+        // Spielerwechsel im Hash
+        zobristHash ^= ZobristHashing.playerKey(currentPlayer);
         switchPlayer();
+        zobristHash ^= ZobristHashing.playerKey(currentPlayer);
+
         return undo;
     }
 
     public void undoMove(Undo undo) {
         currentPlayer = undo.previousPlayer;
+        zobristHash = undo.previousHash;
 
         Zug z = undo.move;
 
@@ -117,7 +135,7 @@ public class GameState {
     }
 
     public GameState applyMove(Zug z) {
-        GameState copy = new GameState(this.board.clone(), this.currentPlayer);
+        GameState copy = this.clone();
         copy.makeMove(z);
         return copy;
     }
@@ -137,19 +155,87 @@ public class GameState {
                 continue;
             }
 
+            int victim = b.get(er, ec);
+
+            // König-Sonderregel: nur Schwarz kann König schlagen
+            if (piece == Piece.BLACK && victim == Piece.KING) {
+                if (kingCapturedInGameState(b, er, ec)) {
+                    capturePiece(b, er, ec, undo);
+                }
+                continue;
+            }
+
             int enemy = piece == Piece.BLACK ? Piece.WHITE : Piece.BLACK;
 
-            if (b.get(er, ec) == enemy && b.isInside(br, bc)) {
-                if (b.get(br, bc) == piece || b.isThrone(br, bc)) {
-                    undo.capturedRows[undo.capturedCount] = er;
-                    undo.capturedCols[undo.capturedCount] = ec;
-                    undo.capturedPieces[undo.capturedCount] = b.get(er, ec);
-                    undo.capturedCount++;
-
-                    b.set(er, ec, Piece.EMPTY);
+            // Normale Figuren: eigene Figur ODER Ecke als Schlaghilfe
+            if (victim == enemy && b.isInside(br, bc)) {
+                if (b.get(br, bc) == piece || b.isCorner(br, bc)) {
+                    capturePiece(b, er, ec, undo);
                 }
             }
         }
     }
-}
 
+    private void capturePiece(Board b, int r, int c, Undo undo) {
+        undo.capturedRows[undo.capturedCount] = r;
+        undo.capturedCols[undo.capturedCount] = c;
+        undo.capturedPieces[undo.capturedCount] = b.get(r, c);
+        undo.capturedCount++;
+
+        zobristHash ^= ZobristHashing.pieceKey(r, c, b.get(r, c));
+        b.set(r, c, Piece.EMPTY);
+    }
+
+    private boolean kingCapturedInGameState(Board b, int kingRow, int kingCol) {
+        if (b.isThrone(kingRow, kingCol)) {
+            return isBlackGS(b, kingRow - 1, kingCol)
+                    && isBlackGS(b, kingRow + 1, kingCol)
+                    && isBlackGS(b, kingRow, kingCol - 1)
+                    && isBlackGS(b, kingRow, kingCol + 1);
+        }
+
+        if (isAdjacentToThroneGS(kingRow, kingCol)) {
+            return countBlackNeighborsGS(b, kingRow, kingCol) >= 3;
+        }
+
+        boolean vertical =
+                isBlackOrCornerGS(b, kingRow - 1, kingCol)
+                        && isBlackOrCornerGS(b, kingRow + 1, kingCol);
+
+        boolean horizontal =
+                isBlackOrCornerGS(b, kingRow, kingCol - 1)
+                        && isBlackOrCornerGS(b, kingRow, kingCol + 1);
+
+        return vertical || horizontal;
+    }
+
+    private int countBlackNeighborsGS(Board b, int r, int c) {
+        int count = 0;
+
+        if (isBlackGS(b, r - 1, c)) count++;
+        if (isBlackGS(b, r + 1, c)) count++;
+        if (isBlackGS(b, r, c - 1)) count++;
+        if (isBlackGS(b, r, c + 1)) count++;
+
+        return count;
+    }
+
+    private boolean isAdjacentToThroneGS(int r, int c) {
+        return (r == 3 && c == 4)
+                || (r == 5 && c == 4)
+                || (r == 4 && c == 3)
+                || (r == 4 && c == 5);
+    }
+
+    private boolean isBlackOrCornerGS(Board b, int r, int c) {
+        if (b.isCorner(r, c)) {
+            return true;
+        }
+
+        return b.isInside(r, c) && b.get(r, c) == Piece.BLACK;
+    }
+
+    private boolean isBlackGS(Board b, int r, int c) {
+        return b.isInside(r, c) && b.get(r, c) == Piece.BLACK;
+    }
+}

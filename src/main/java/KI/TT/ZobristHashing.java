@@ -5,29 +5,17 @@ import tablut.GameState;
 import tablut.Piece;
 
 import java.util.Random;
-
 public final class ZobristHashing {
 
     private static final int SIZE = 9;
     private static final int PIECE_TYPES = 3;
 
-    /**
-     * Grundidee von Zobrist Hashing
-     *
-     * Für jede Kombination aus
-     *
-     * Feld (r,c)
-     * Figurentyp
-     *
-     * wird eine zufällige 64-Bit-Zahl erzeugt.
-     */
-
     private static final long[][][] PIECE_KEYS = new long[SIZE][SIZE][PIECE_TYPES];
     private static final long WHITE_TO_MOVE;
     private static final long BLACK_TO_MOVE;
 
-    static { //long erzeugen ist schneller als das komplette Board zu vergleichen deshalb ZorbistHashing
-        Random random = new Random(123456789L); //Random-Generator mit festem Seed erzeugt. --> Dadurch entstehen bei jedem Programmstart dieselben Schlüssel.
+    static {
+        Random random = new Random(123456789L);
 
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
@@ -43,7 +31,7 @@ public final class ZobristHashing {
 
     private ZobristHashing() {}
 
-    public static long hash(GameState state) { //Spielzustand als long
+    public static long hash(GameState state) {
         long hash = 0L;
         Board board = state.getBoard();
 
@@ -51,35 +39,44 @@ public final class ZobristHashing {
             for (int c = 0; c < SIZE; c++) {
                 int value = board.get(r, c);
 
-                switch (value) {
-                    case Piece.WHITE:
-                        hash ^= PIECE_KEYS[r][c][0];
-                        break;
-                    case Piece.BLACK:
-                        hash ^= PIECE_KEYS[r][c][1];
-                        break;
-                    case Piece.KING:
-                        hash ^= PIECE_KEYS[r][c][2];
-                        break;
-                    case Piece.EMPTY:
-                    case Piece.THRONE:
-                    case Piece.CORNER:
-                        break;
-                    default:
-                        throw new IllegalStateException("Unbekannter Board-Wert: " + value);
+                if (isHashablePiece(value)) {
+                    hash ^= pieceKey(r, c, value);
                 }
             }
         }
 
-        //Entsprechenden Schlüssel --> in XOR wandeln
-        if (state.getCurrentPlayer() == Piece.WHITE) {
-            hash ^= WHITE_TO_MOVE;
-        } else if (state.getCurrentPlayer() == Piece.BLACK) {
-            hash ^= BLACK_TO_MOVE;
-        } else {
-            throw new IllegalStateException("Unbekannter Spieler: " + state.getCurrentPlayer());
-        }
+        hash ^= playerKey(state.getCurrentPlayer());
 
         return hash;
+    }
+
+    public static long pieceKey(int r, int c, int piece) {
+        switch (piece) {
+            case Piece.WHITE:
+                return PIECE_KEYS[r][c][0];
+            case Piece.BLACK:
+                return PIECE_KEYS[r][c][1];
+            case Piece.KING:
+                return PIECE_KEYS[r][c][2];
+            default:
+                throw new IllegalArgumentException("Keine hashbare Figur: " + piece);
+        }
+    }
+
+    public static long playerKey(int player) {
+        switch (player) {
+            case Piece.WHITE:
+                return WHITE_TO_MOVE;
+            case Piece.BLACK:
+                return BLACK_TO_MOVE;
+            default:
+                throw new IllegalArgumentException("Unbekannter Spieler: " + player);
+        }
+    }
+
+    public static boolean isHashablePiece(int piece) {
+        return piece == Piece.WHITE
+                || piece == Piece.BLACK
+                || piece == Piece.KING;
     }
 }

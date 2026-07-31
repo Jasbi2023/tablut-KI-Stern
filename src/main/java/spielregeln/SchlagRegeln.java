@@ -44,6 +44,10 @@ public class SchlagRegeln {
             return;
         }
 
+        /*
+         * König hat eigene Schlagregeln.
+         * Nur Schwarz kann den König schlagen.
+         */
         if (victimPiece == Piece.KING) {
             if (player == Piece.BLACK) {
                 checkKingCapture(b, victimRow, victimCol);
@@ -51,6 +55,10 @@ public class SchlagRegeln {
             return;
         }
 
+        /*
+         * Normale Figur:
+         * Sie wird geschlagen, wenn direkt hinter ihr eine eigene Figur steht.
+         */
         int behindRow = victimRow + dirRow;
         int behindCol = victimCol + dirCol;
 
@@ -76,12 +84,24 @@ public class SchlagRegeln {
     }
 
     private boolean isOwnCaptureSupport(Board b, int r, int c, int player) {
+        if (!b.isInside(r, c)) {
+            return false;
+        }
+
         int piece = b.get(r, c);
+
+        // Eigene normale Figur reicht
         if (piece == player) {
             return true;
         }
 
+        // König zählt für Weiß als eigene Figur
         if (player == Piece.WHITE && piece == Piece.KING) {
+            return true;
+        }
+
+        // Eckfelder zählen als Joker / Schlaghilfe für beide Seiten
+        if (b.isCorner(r, c)) {
             return true;
         }
 
@@ -130,12 +150,12 @@ public class SchlagRegeln {
          * Dann reichen zwei schwarze Figuren auf gegenüberliegenden Seiten.
          */
         boolean verticalCapture =
-                isBlack(b, kingRow - 1, kingCol) &&
-                        isBlack(b, kingRow + 1, kingCol);
+                isBlackOrCorner(b, kingRow - 1, kingCol) &&
+                        isBlackOrCorner(b, kingRow + 1, kingCol);
 
         boolean horizontalCapture =
-                isBlack(b, kingRow, kingCol - 1) &&
-                        isBlack(b, kingRow, kingCol + 1);
+                isBlackOrCorner(b, kingRow, kingCol - 1) &&
+                        isBlackOrCorner(b, kingRow, kingCol + 1);
 
         if (verticalCapture || horizontalCapture) {
             b.set(kingRow, kingCol, Piece.EMPTY);
@@ -159,10 +179,16 @@ public class SchlagRegeln {
                 (r == 4 && c == 3) ||
                 (r == 4 && c == 5);
     }
+    private boolean isBlackOrCorner(Board b, int r, int c) {
+        if (b.isCorner(r, c)) {
+            return true;
+        }
+
+        return b.isInside(r, c) && b.get(r, c) == Piece.BLACK;
+    }
 
     private boolean isBlack(Board b, int r, int c) {
         return b.isInside(r, c) && b.get(r, c) == Piece.BLACK;
     }
 
 }
-

@@ -19,16 +19,32 @@ public class GameClient {
     private final BufferedReader in;
     private final PrintWriter out;
 
+    /*
+     * serverBoard ist unser lokales Brett.
+     * Es wird immer mit den Server-Zügen synchron gehalten.
+     */
     private Board serverBoard;
 
+    /*
+     * Tablut: Schwarz beginnt.
+     * Diese Variable sagt, welche Farbe laut Zugreihenfolge gerade dran ist.
+     */
     private boolean schwarzAmZug = true;
+
+    /*
+     * myPlayer bleibt am Anfang unbekannt.
+     * Wichtig: NICHT direkt auf Schwarz setzen.
+     * Sonst denken beide Clients, sie seien Schwarz.
+     */
     private int myPlayer = -1;
 
     private double restZeitSek = 3000.0;
 
     private final SchlagRegeln schlagRegeln = new SchlagRegeln();
 
-
+    // ---------------------------------------------------------------
+    // main
+    // ---------------------------------------------------------------
     public static void main(String[] args) throws Exception {
         if (args.length < 5) {
             printUsage();
@@ -60,6 +76,9 @@ public class GameClient {
         System.out.println("  java GameClient bore.pub 31742 TeamB - create 14");
     }
 
+    // ---------------------------------------------------------------
+    // Konstruktor
+    // ---------------------------------------------------------------
     public GameClient(String host, int port) throws IOException {
         System.out.println("Verbinde mit " + host + ":" + port + " ...");
         socket = new Socket(host, port);
@@ -68,6 +87,9 @@ public class GameClient {
         System.out.println("Verbunden.");
     }
 
+    // ---------------------------------------------------------------
+    // Protokoll-Ablauf
+    // ---------------------------------------------------------------
     private void run(String username, String token, String action, String lobbyName) throws IOException {
         handshake();
         token = authenticate(token);
@@ -103,7 +125,7 @@ public class GameClient {
         if (action.equals("create")) {
             sendAndExpectOk("set game.type tablut");
             sendAndExpectOk("set scheduler random");
-            sendAndExpectOk("set game.time_account 300.0");
+            sendAndExpectOk("set game.time_account 60.0");
             sendAndExpectOk("set min_players 2");
             sendAndExpectOk("set max_players 2");
 
@@ -138,7 +160,9 @@ public class GameClient {
         }
     }
 
-
+    // ---------------------------------------------------------------
+    // Spielstart / Config
+    // ---------------------------------------------------------------
     private void waitForGameStart() throws IOException {
         while (true) {
             String msg = recv();
@@ -147,6 +171,14 @@ public class GameClient {
                 readConfig();
                 send("ok");
 
+                /*
+                 * Wichtig:
+                 * Hier myPlayer NICHT automatisch auf Schwarz setzen.
+                 * Die Farbe erkennen wir danach über:
+                 * - start  -> Schwarz
+                 * - wait   -> Weiß
+                 * - move   -> Weiß, falls noch unbekannt
+                 */
                 serverBoard = Board.initialBoard();
                 schwarzAmZug = true;
 
@@ -193,12 +225,18 @@ public class GameClient {
             }
         }
 
+        /*
+         * Nur dann aus playerIndex ableiten, wenn der Server wirklich einen Index sendet.
+         * Bei euch kam bisher kein player_index, deshalb bleibt myPlayer erstmal -1.
+         */
         if (myPlayer == -1 && playerIndex != -1) {
             myPlayer = (playerIndex == 0) ? Piece.WHITE : Piece.BLACK;
         }
     }
 
-
+    // ---------------------------------------------------------------
+    // Spielschleife
+    // ---------------------------------------------------------------
     private void playGame() throws IOException {
         String msg;
 
@@ -207,6 +245,10 @@ public class GameClient {
             if (msg.equals("start")) {
                 System.out.println("Spiel beginnt!");
 
+                /*
+                 * Der Client, der direkt "start" bekommt und den ersten Zug machen soll,
+                 * ist Schwarz, weil Schwarz bei Tablut beginnt.
+                 */
                 if (myPlayer == -1) {
                     myPlayer = Piece.BLACK;
                     System.out.println("Ich spiele: " + playerName(myPlayer));
@@ -232,7 +274,10 @@ public class GameClient {
                 System.out.println("Restzeit: " + restZeitSek + " s");
 
             } else if (msg.startsWith("move ")) {
-
+                /*
+                 * Wenn der erste echte Zug vom Server kommt, dann hat der Gegner Schwarz gezogen.
+                 * Also sind wir Weiß, falls unsere Farbe noch unbekannt ist.
+                 */
                 if (myPlayer == -1) {
                     myPlayer = Piece.WHITE;
                     System.out.println("Ich spiele: " + playerName(myPlayer));
@@ -277,6 +322,9 @@ public class GameClient {
         printResult();
     }
 
+    // ---------------------------------------------------------------
+    // Eigenen Zug berechnen und senden
+    // ---------------------------------------------------------------
     private void makeOwnMove() throws IOException {
         long denkZeitMs = Math.min(MAX_MOVE_TIME_MS, (long) (restZeitSek * 1000 / 20));
         denkZeitMs = Math.max(500, denkZeitMs);
@@ -327,7 +375,9 @@ public class GameClient {
         return new Zug(kiFromRow, kiFromCol, kiToRow, kiToCol);
     }
 
-
+    // ---------------------------------------------------------------
+    // Hilfsmethoden
+    // ---------------------------------------------------------------
     private void sendAndExpectOk(String msg) throws IOException {
         send(msg);
         expectOk(msg);
