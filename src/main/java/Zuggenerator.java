@@ -93,4 +93,56 @@ public class Zuggenerator {
         }
         return count;
     }
+
+    // Ganz unten in Zuggenerator.java hinzufügen
+
+    public static List<Zug> generateCaptureMoves(Board board, int player) {
+        List<Zug> allMoves = new Zuggenerator().generateMoves(board, player);
+        List<Zug> captureMoves = new ArrayList<>();
+
+        for (Zug move : allMoves) {
+            Board copy = board.clone();
+            int piece = board.get(move.fromRow, move.fromCol);
+            copy.set(move.fromRow, move.fromCol, Piece.EMPTY);
+            copy.set(move.toRow, move.toCol, piece);
+
+            if (isCaptureMove(copy, move, piece, player)) {
+                captureMoves.add(move);
+            }
+        }
+        return captureMoves;
+    }
+
+    private static boolean isCaptureMove(Board board, Zug move, int piece, int player) {
+        int[][] dirs = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+
+        for (int[] dir : dirs) {
+            int victimRow = move.toRow + dir[0];
+            int victimCol = move.toCol + dir[1];
+            int behindRow = victimRow + dir[0];
+            int behindCol = victimCol + dir[1];
+
+            if (!board.isInside(victimRow, victimCol) || !board.isInside(behindRow, behindCol)) {
+                continue;
+            }
+
+            int victim = board.get(victimRow, victimCol);
+
+            // Kein Gegner = kein Schlag
+            if (victim == Piece.EMPTY || victim == piece || victim == Piece.KING && player == Piece.WHITE) {
+                continue;
+            }
+
+            int behind = board.get(behindRow, behindCol);
+
+            // Einklemmung prüfen
+            if (behind == piece ||                                     // eigener Stein
+                    behind == Piece.KING && player == Piece.BLACK ||       // König hilft Schwarz
+                    board.isThrone(behindRow, behindCol) ||                 // Thron als Wand
+                    board.isCorner(behindRow, behindCol)) {                 // Ecke als Wand
+                return true;
+            }
+        }
+        return false;
+    }
 }

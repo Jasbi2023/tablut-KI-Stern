@@ -12,4 +12,3 @@ public class DummyKI {
         return moves.get(rng.nextInt(moves.size()));
     }
 }
-

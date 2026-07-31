@@ -7,7 +7,8 @@ public class Minimax {
     public static int bestValue;
     private static long endTime;
 
-    private static class TimeoutException extends RuntimeException {}
+    private static class TimeoutException extends RuntimeException {
+    }
 
     public static Zug search(GameState s, int depth, long timeMs) {
         nodes = 0;
@@ -38,9 +39,9 @@ public class Minimax {
                 for (Zug z : moves) {
                     checkTime();
 
-                    GameState.MoveRecord record = s.applyMoveInPlace(z);
+                    GameState.Undo undo = s.makeMove(z);
                     int val = min(s, depth - 1);
-                    s.undoMoveInPlace(record);
+                    s.undoMove(undo);
 
                     if (val > bestVal) {
                         bestVal = val;
@@ -56,9 +57,9 @@ public class Minimax {
                 for (Zug z : moves) {
                     checkTime();
 
-                    GameState.MoveRecord record = s.applyMoveInPlace(z);
+                    GameState.Undo undo = s.makeMove(z);
                     int val = max(s, depth - 1);
-                    s.undoMoveInPlace(record);
+                    s.undoMove(undo);
 
                     if (val < bestVal) {
                         bestVal = val;
@@ -79,11 +80,8 @@ public class Minimax {
     }
 
     private static int max(GameState s, int depth) {
+        checkTime();
         nodes++;
-
-        if ((nodes & 2047) == 0) {
-            checkTime();
-        }
 
         if (s.isTerminal() || depth == 0) {
             return Bewertungsfunktion.evaluate(s);
@@ -95,27 +93,26 @@ public class Minimax {
             return Bewertungsfunktion.evaluate(s);
         }
 
-        int value = Integer.MIN_VALUE;
+        int v = Integer.MIN_VALUE;
 
         for (Zug z : moves) {
-            GameState.MoveRecord record = s.applyMoveInPlace(z);
-            int childValue = min(s, depth - 1);
-            s.undoMoveInPlace(record);
+            checkTime();
 
-            if (childValue > value) {
-                value = childValue;
+            GameState.Undo undo = s.makeMove(z);
+            int childValue = min(s, depth - 1);
+            s.undoMove(undo);
+
+            if (childValue > v) {
+                v = childValue;
             }
         }
 
-        return value;
+        return v;
     }
 
     private static int min(GameState s, int depth) {
+        checkTime();
         nodes++;
-
-        if ((nodes & 2047) == 0) {
-            checkTime();
-        }
 
         if (s.isTerminal() || depth == 0) {
             return Bewertungsfunktion.evaluate(s);
@@ -127,23 +124,25 @@ public class Minimax {
             return Bewertungsfunktion.evaluate(s);
         }
 
-        int value = Integer.MAX_VALUE;
+        int v = Integer.MAX_VALUE;
 
         for (Zug z : moves) {
-            GameState.MoveRecord record = s.applyMoveInPlace(z);
-            int childValue = max(s, depth - 1);
-            s.undoMoveInPlace(record);
+            checkTime();
 
-            if (childValue < value) {
-                value = childValue;
+            GameState.Undo undo = s.makeMove(z);
+            int childValue = max(s, depth - 1);
+            s.undoMove(undo);
+
+            if (childValue < v) {
+                v = childValue;
             }
         }
 
-        return value;
+        return v;
     }
 
-    private static void checkTime() {
-        if (System.currentTimeMillis() >= endTime) {
+    private static void checkTime(){
+        if(System.currentTimeMillis() >= endTime){
             throw new TimeoutException();
         }
     }

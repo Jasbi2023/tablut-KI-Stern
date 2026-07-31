@@ -16,8 +16,8 @@ public class Bewertungsfunktion {
         int kingC = -1;
 
         int score = 0;
-        int whiteMobility = 0;
-        int blackMobility = 0;
+        //int whiteMobility = 0;
+        //int blackMobility = 0;
 
         for (int r = 0; r < 9; r++) {
             for (int c = 0; c < 9; c++) {
@@ -25,12 +25,14 @@ public class Bewertungsfunktion {
 
                 if (p == Piece.WHITE) {
                     white++;
-                    whiteMobility += Zuggenerator.countMovesForPiece(b, r, c);
                     score += PST.pst_white[r][c];
+                    //whiteMobility += Zuggenerator.countMovesForPiece(b, r, c);
+
                 } else if (p == Piece.BLACK) {
                     black++;
-                    blackMobility += Zuggenerator.countMovesForPiece(b, r, c);
                     score -= PST.pst_black[r][c];
+                    //blackMobility += Zuggenerator.countMovesForPiece(b, r, c);
+
                 } else if (p == Piece.KING) {
                     kingR = r;
                     kingC = c;
@@ -50,15 +52,15 @@ public class Bewertungsfunktion {
         int blackNeighbors = countAdjBlack(b, kingR, kingC);
         score -= blackNeighbors * 10;
 
-        score += whiteMobility;
-        score -= blackMobility;
+        //score += whiteMobility / 2;
+        //score -= blackMobility / 2;
 
         if (kingCanReachCorner(b, kingR, kingC)) {
-            score += 20;
+            score += 50;
         }
 
-        score += evaluateKingSafety(b, kingR, kingC, blackNeighbors);
-        score += evaluateBlackWalls(b);
+        score += evaluateKingSafety(kingR, kingC, blackNeighbors);
+        score += evaluateBlackWalls(b) / 2;
         score += evaluateSandwichDanger(b, kingR, kingC);
         score += evaluateOpenLines(b, kingR, kingC);
 
@@ -71,26 +73,25 @@ public class Bewertungsfunktion {
         int d3 = (8 - r) + c;
         int d4 = (8 - r) + (8 - c);
 
-        return Math.min(Math.min(d1, d2), Math.min(d3, d4));
+        int min1 = Math.min(d1, d2);
+        int min2 = Math.min(d3, d4);
+
+        return Math.min(min1, min2);
     }
 
     private static int countAdjBlack(Board b, int r, int c) {
         int count = 0;
 
-        for (int[] d : DIRS) {
-            int nr = r + d[0];
-            int nc = c + d[1];
-
-            if (b.isInside(nr, nc) && b.get(nr, nc) == Piece.BLACK) {
-                count++;
-            }
-        }
+        if (r > 0 && b.get(r - 1, c) == Piece.BLACK) count++;
+        if (r < 8 && b.get(r + 1, c) == Piece.BLACK) count++;
+        if (c > 0 && b.get(r, c - 1) == Piece.BLACK) count++;
+        if (c < 8 && b.get(r, c + 1) == Piece.BLACK) count++;
 
         return count;
     }
 
-    private static int evaluateKingSafety(Board b, int kingR, int kingC, int blackNeighbors) {
-        if (b.tronNichtVerlassen) {
+    private static int evaluateKingSafety(int kingR, int kingC, int blackNeighbors) {
+        if (Board.tronNichtVerlassen) {
             if (blackNeighbors >= 1) {
                 return -blackNeighbors * blackNeighbors * 10;
             } else {
@@ -107,7 +108,10 @@ public class Bewertungsfunktion {
     }
 
     private static boolean isKingNextToThrone(int kingR, int kingC) {
-        return Math.abs(kingR - 4) + Math.abs(kingC - 4) == 1;
+        return (kingR == 3 && kingC == 4) ||
+                (kingR == 5 && kingC == 4) ||
+                (kingR == 4 && kingC == 3) ||
+                (kingR == 4 && kingC == 5);
     }
 
     private static boolean kingCanReachCorner(Board b, int kingR, int kingC) {
@@ -140,7 +144,8 @@ public class Bewertungsfunktion {
             for (int j = 0; j < 8; j++) {
                 if (b.get(i, j) == Piece.BLACK && b.get(i, j + 1) == Piece.BLACK) {
                     wallScore += 20;
-                } else if (j < 7 && b.get(i, j) == Piece.BLACK &&
+                } else if (j < 7 &&
+                        b.get(i, j) == Piece.BLACK &&
                         b.get(i, j + 1) == Piece.EMPTY &&
                         b.get(i, j + 2) == Piece.BLACK) {
                     wallScore += 10;
@@ -148,7 +153,8 @@ public class Bewertungsfunktion {
 
                 if (b.get(j, i) == Piece.BLACK && b.get(j + 1, i) == Piece.BLACK) {
                     wallScore += 20;
-                } else if (j < 7 && b.get(j, i) == Piece.BLACK &&
+                } else if (j < 7 &&
+                        b.get(j, i) == Piece.BLACK &&
                         b.get(j + 1, i) == Piece.EMPTY &&
                         b.get(j + 2, i) == Piece.BLACK) {
                     wallScore += 10;
@@ -160,7 +166,7 @@ public class Bewertungsfunktion {
     }
 
     private static int evaluateSandwichDanger(Board b, int kingR, int kingC) {
-        if (b.tronNichtVerlassen) return 0;
+        if (Board.tronNichtVerlassen) return 0;
 
         int dangerScore = 0;
 

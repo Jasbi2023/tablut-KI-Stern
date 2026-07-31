@@ -5,6 +5,7 @@ public class IterativeDeepening {
     public static int lastNodes;
 
     public static Zug searchAlphaBeta(GameState s, long timeMs) {
+        AlphaBeta.clearTT(); // TT einmal pro vollständigem Iterative-Deepening-Lauf leeren
 
         long end = System.currentTimeMillis() + timeMs;
         Zug best = null;
@@ -18,7 +19,7 @@ public class IterativeDeepening {
             long remaining = end - System.currentTimeMillis();
             if (remaining <= 0) break;
 
-            Zug z = AlphaBeta.search(s, depth, remaining, best);
+            Zug z = AlphaBeta.search(s, depth, remaining);
 
             if (AlphaBeta.completed && z != null) {
                 best = z;
