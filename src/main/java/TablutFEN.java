@@ -33,3 +33,4 @@ public class TablutFEN {
         return b;
     }
 }
+

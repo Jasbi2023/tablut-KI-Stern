@@ -4,12 +4,23 @@ public class Board {
 
     private int[][] board = new int[9][9];
 
+
     public Board() {}
 
     public static Board initialBoard() {
         return TablutFEN.fromFEN("x2sss2x/4s4/4w4/s3w3s/sswwkwwss/s3w3s/4w4/4s4/x2sss2x ");
     }
 
+    public static int[] findKing(Board board) {
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+                if (board.get(r, c) == Piece.KING) {
+                    return new int[]{r, c};
+                }
+            }
+        }
+        return null;  // König nicht gefunden (sollte nie passieren)
+    }
 
     public Board clone() {
         Board b = new Board();

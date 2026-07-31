@@ -1,113 +1,167 @@
 public class Main {
+
+    private static final long ONE_SECOND = 5000;
+    private static final long TWO_MINUTES = 120000;
+
     public static void main(String[] args) {
-        //Board b = Board.initialBoard();
-        //  b.printBoard();
-/*
-        Board board = Board.initialBoard();  // falls static
-        Zuggenerator gen = new Zuggenerator();
-        // Beispiel: Weiß ist am Zug
-        List<Zug> movesWhite = gen.generateMoves(board, Piece.WHITE);
-        System.out.println("Weiß hat " + movesWhite.size() + " Züge:");
-        for (Zug z : movesWhite) {
-            System.out.println("(" + z.fromRow + "," + z.fromCol + ") -> (" + z.toRow + "," + z.toCol + ")");
-        }
-        System.out.println();
-        // Beispiel: Schwarz ist am Zug
-        List<Zug> movesBlack = gen.generateMoves(board, Piece.BLACK);
-        System.out.println("Schwarz hat " + movesBlack.size() + " Züge:");
-        for (Zug z : movesBlack) {
-            System.out.println("(" + z.fromRow + "," + z.fromCol + ") -> (" + z.toRow + "," + z.toCol + ")");
-        }
 
+        /* runAllTests(
+                TablutFEN.fromFEN("x2sss2x/4s4/4w4/s3w3s/sswwkwwss/s3w3s/4w4/4s4/x2sss2x"),
+                Piece.WHITE,
+                "Startstellung"
+        );
+         */
 
+        runAllTests(
+                TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/ssr1kww1s/s3w3s/3w5/4s4/x2sss2x"),
+                Piece.BLACK,
+                "Mittelspiel"
+        );
+
+        /*
+        runAllTests(
+                TablutFEN.fromFEN("xs6x/9/5s3/9/9/9/3w5/2k5s/xs2s3x"),
+                Piece.WHITE,
+                "Endspiel"
+        );
+
+         */
     }
 
+    private static void runAllTests(Board board, int player, String name) {
 
-        System.out.println("=== Test: Normaler Capture ===");
-        Board b = TablutFEN.fromFEN("3s1ws2/9/9/9/9/9/9/9/9");
-        schlagRegeln cap = new schlagRegeln();
-        // Zug: Schwarz zieht von (0,0) nach (0,1)
-        Zug m = new Zug(0, 3, 0, 4); //Figur steht auf (0,3) --> bewegt sich 1 Feld nach rechts --> landet auf (0,4)
-        cap.applyMove(b, m, Piece.BLACK);
-        b.printBoard();
-        if (b.get(0,5) == Piece.EMPTY) {
-            System.out.println("OK → weißer Stein wurde geschlagen");
-        } else {
-            System.out.println("FEHLER → weißer Stein steht noch!");
-        }
+        GameState state = new GameState(board, player);
 
- */
+        System.out.println("\n==================================================");
+        System.out.println("Stellung: " + name);
+        System.out.println("Spieler am Zug: " + playerName(player));
+        System.out.println("==================================================");
 
-
-        Board board = Board.initialBoard();
-        GameState state = new GameState(board, Piece.WHITE); // Schwarz beginnt
-        DummyKI ai = new DummyKI();
-        SchlagRegeln cap = new SchlagRegeln();
-
-        System.out.println("=== Startstellung ===");
         board.printBoard();
-        System.out.println();
 
+        System.out.println("\n--- Spalte M: Bewertungsfunktion 10.000-mal ---");
+        benchmarkEvaluation(state);
 
-        for (int i = 0; i < 50; i++) {
-            Zug m = ai.chooseMove(board, state.getCurrentPlayer());
-            if (m == null) {
-                System.out.println("Keine Züge mehr möglich.");
-                break;
-            }
-            String player = (state.getCurrentPlayer() == Piece.BLACK) ? "Schwarz" : "Weiß";
-            System.out.printf("%3d. %s zieht: (%d,%d) -> (%d,%d)%n",
-                    i + 1, player, m.fromRow, m.fromCol, m.toRow, m.toCol);
+        System.out.println("\n--- Experiment 1: Zeitlimit 1 Sekunde ---");
+        runIterativeDeepeningTest(state, ONE_SECOND);
 
-            // Zug ausführen
-            cap.applyMove(board, m, state.getCurrentPlayer());
-            
-            //Zustand überprüfen
+        System.out.println("\n--- Experiment 2: Tiefenlimit 4, max. 2 Minuten ---");
+        runDepthFourTest(state);
 
-            //König tod? --> Schwarz gewinnt
-            if (state.isKingDead(board)) {
-                System.out.println("\n >>> König wurde geschlagen, Schwarz gewinnt im Zug " + (i + 1) + "!");
-                break;
-            }
-
-            //König auf Ecken --> Weiß gewinnt
-            if (state.isKingOnCorner(board)) {
-                System.out.println("\n >>> Weiß gewinnt im Zug " + (i + 1) + "!");
-                break;
-            }
-
-            state.switchPlayer();
-
-            board.printBoard();
-
-            if (i == 49) {
-                System.out.println("\n Das Spiel wird nach 50 Zügen abgebrochen");
-            }
-
-
-        }
-
-            System.out.println("\n=== Endzustand ===");
-            board.printBoard();
-
-
-        benchmark(TablutFEN.fromFEN("x2sss2x/4s4/4w4/s3w3s/sswwkwwss/s3w3s/4w4/4s4/x2sss2x"), Piece.WHITE, "Startstellung");
-        benchmark(TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/ssr1kww1s/s3w3s/3w5/4s4/x2sss2x"), Piece.BLACK, "Mittelspiel");
-        benchmark(TablutFEN.fromFEN("xs6x/9/5s3/9/9/9/3w5/2k5s/xs2s3x"), Piece.WHITE, "Endspiel");
-
-
+        System.out.println("\n--- Experiment 3: Rechner ausreizen, max. 2 Minuten ---");
+        runMaxSearchTest(state);
     }
-    private static void benchmark(Board b, int player, String name) {
-        Zuggenerator gen = new Zuggenerator();
+
+    private static void benchmarkEvaluation(GameState state) {
+
         long start = System.nanoTime();
 
-        for (int i = 0; i < 10_000; i++) {
-            gen.generateMoves(b, player);
+        for (int i = 0; i < 10000; i++) {
+            Bewertungsfunktion.evaluate(state);
         }
 
         long end = System.nanoTime();
+
         double seconds = (end - start) / 1_000_000_000.0;
-        System.out.printf("%s: %.6f s / 10_000%n", name, seconds);
+
+        System.out.printf("Bewertungsfunktion: %.6f s / 10.000 Ausführungen%n", seconds);
     }
 
+    private static void runIterativeDeepeningTest(GameState state, long timeMs) {
+
+        System.out.println("\nMinimax ohne Cutoffs:");
+
+        long startMM = System.currentTimeMillis();
+        Zug bestMM = IterativeDeepening.searchMinimax(state, timeMs);
+        long endMM = System.currentTimeMillis();
+
+        printIterativeResult(bestMM, endMM - startMM);
+
+        System.out.println("\nAlpha-Beta mit Cutoffs:");
+
+        long startAB = System.currentTimeMillis();
+        Zug bestAB = IterativeDeepening.searchAlphaBeta(state, timeMs);
+        long endAB = System.currentTimeMillis();
+
+        printIterativeResult(bestAB, endAB - startAB);
+    }
+
+    private static void runDepthFourTest(GameState state) {
+
+        System.out.println("\nMinimax ohne Cutoffs, Tiefe 4:");
+
+        long startMM = System.currentTimeMillis();
+        Zug bestMM = Minimax.search(state, 4, TWO_MINUTES);
+        long endMM = System.currentTimeMillis();
+
+        printFixedDepthResult(bestMM, Minimax.completed, Minimax.bestValue, Minimax.nodes, endMM - startMM);
+
+        System.out.println("\nAlpha-Beta mit Cutoffs, Tiefe 4:");
+
+        long startAB = System.currentTimeMillis();
+        Zug bestAB = AlphaBeta.search(state, 4, TWO_MINUTES);
+        long endAB = System.currentTimeMillis();
+
+        printFixedDepthResult(bestAB, AlphaBeta.completed, AlphaBeta.bestValue, AlphaBeta.nodes, endAB - startAB);
+    }
+
+    private static void runMaxSearchTest(GameState state) {
+
+        System.out.println("\nMinimax ohne Cutoffs, max. 2 Minuten:");
+
+        long startMM = System.currentTimeMillis();
+        Zug bestMM = IterativeDeepening.searchMinimax(state, TWO_MINUTES);
+        long endMM = System.currentTimeMillis();
+
+        printIterativeResult(bestMM, endMM - startMM);
+
+        System.out.println("\nAlpha-Beta mit Cutoffs, max. 2 Minuten:");
+
+        long startAB = System.currentTimeMillis();
+        Zug bestAB = IterativeDeepening.searchAlphaBeta(state, TWO_MINUTES);
+        long endAB = System.currentTimeMillis();
+
+        printIterativeResult(bestAB, endAB - startAB);
+    }
+
+    private static void printIterativeResult(Zug best, long timeUsedMs) {
+        System.out.println("Bester Zug: " + zugToString(best));
+        System.out.println("Erreichte vollständige Tiefe: " + IterativeDeepening.lastCompletedDepth);
+        System.out.println("Bewertung: " + IterativeDeepening.lastBestValue);
+        System.out.println("Untersuchte Stellungen: " + IterativeDeepening.lastNodes);
+        System.out.println("Zeit: " + timeUsedMs + " ms");
+    }
+
+    private static void printFixedDepthResult(Zug best, boolean completed, int value, int nodes, long timeUsedMs) {
+
+        if (!completed) {
+            System.out.println("Nicht vollständig berechnet.");
+            System.out.println("Eintrag in Tabelle: -");
+            return;
+        }
+
+        System.out.println("Bester Zug: " + zugToString(best));
+        System.out.println("Tiefe: 4");
+        System.out.println("Bewertung: " + value);
+        System.out.println("Untersuchte Stellungen: " + nodes);
+        System.out.println("Zeit: " + timeUsedMs + " ms");
+    }
+
+    private static String zugToString(Zug z) {
+        if (z == null) {
+            return "null";
+        }
+
+        return "(" + z.fromRow + "," + z.fromCol + ") -> (" + z.toRow + "," + z.toCol + ")";
+    }
+
+    private static String playerName(int player) {
+        if (player == Piece.WHITE) {
+            return "Weiß";
+        } else if (player == Piece.BLACK) {
+            return "Schwarz";
+        } else {
+            return "Unbekannt";
+        }
+    }
 }
