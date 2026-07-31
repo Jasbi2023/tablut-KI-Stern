@@ -4,7 +4,6 @@ public final class ZobristHashing {
 
     private static final int SIZE = 9;
     private static final int PIECE_TYPES = 3;
-
     private static final long[][][] PIECE_KEYS = new long[SIZE][SIZE][PIECE_TYPES];
     private static final long WHITE_TO_MOVE;
     private static final long BLACK_TO_MOVE;

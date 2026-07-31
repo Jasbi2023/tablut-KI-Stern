@@ -350,15 +350,20 @@ public class AlphaBeta {
             if (!b.isInside(er, ec) || !b.isInside(br, bc)) {
                 continue;
             }
+
             int victim = getAfterMove(b, z, er, ec, movingPiece);
+
             if (!isEnemy(victim, player)) {
                 continue;
             }
+
             int behind = getAfterMove(b, z, br, bc, movingPiece);
+
             if (behind == movingPiece || b.isThrone(br, bc) || b.isCorner(br, bc)) {
                 count++;
             }
         }
+
         return count;
     }
 
@@ -367,9 +372,11 @@ public class AlphaBeta {
         if (r == z.fromRow && c == z.fromCol) {
             return Piece.EMPTY;
         }
+
         if (r == z.toRow && c == z.toCol) {
             return movingPiece;
         }
+
         return b.get(r, c);
     }
 
@@ -378,6 +385,7 @@ public class AlphaBeta {
         if (player == Piece.BLACK) {
             return piece == Piece.WHITE || piece == Piece.KING;
         }
+
         return piece == Piece.BLACK;
     }
 
@@ -387,6 +395,7 @@ public class AlphaBeta {
         int d2 = r + (8 - c);
         int d3 = (8 - r) + c;
         int d4 = (8 - r) + (8 - c);
+
         return Math.min(Math.min(d1, d2), Math.min(d3, d4));
     }
 
@@ -405,6 +414,7 @@ public class AlphaBeta {
         if (bestMove == null) {
             return;
         }
+
         for (int i = 0; i < moves.size(); i++) {
             Zug z = moves.get(i);
 

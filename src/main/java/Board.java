@@ -71,10 +71,38 @@ public class Board {
 
     }
 
+
     public void printBoard() {
+        // Spaltenüberschrift
+        System.out.print("  ");
+        for (int c = 0; c < 9; c++) {
+            System.out.print((char) ('A' + c) + " ");
+        }
+        System.out.println();
+
+        // Brett
         for (int r = 0; r < 9; r++) {
+            System.out.print((r + 1) + " ");
             for (int c = 0; c < 9; c++) {
-                System.out.print(board[r][c] + " ");
+                int piece = board[r][c];
+
+                // König auf dem Thron
+                if (piece == Piece.KING && isThrone(r, c)) {
+                    System.out.print("X ");
+                }
+                // Leerer Thron oder leere Ecke
+                else if (piece == Piece.EMPTY && (isThrone(r, c) || isCorner(r, c))) {
+                    System.out.print("H ");
+                }
+                // Normale Felder
+                else {
+                    switch (piece) {
+                        case Piece.EMPTY -> System.out.print("- ");
+                        case Piece.BLACK -> System.out.print("1 ");
+                        case Piece.WHITE -> System.out.print("0 ");
+                        case Piece.KING  -> System.out.print("X ");
+                    }
+                }
             }
             System.out.println();
         }
