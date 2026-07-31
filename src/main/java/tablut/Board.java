@@ -63,6 +63,63 @@ public class Board {
     public boolean isThrone(int r, int c) {
         return (r == 4 && c == 4);
     }
+    public static int side(int piece) {
+        if (piece == Piece.BLACK) {
+            return 0;
+        }
+        if (piece == Piece.WHITE || piece == Piece.KING) {
+            return 1;
+        }
+        return -1;
+    }
+
+    public boolean isCaptureSupport(int r, int c, int moverPiece, int kingBlackNeighborCount) {
+        if (!isInside(r, c)) {
+            return false;
+        }
+
+        int supportPiece = get(r, c);
+        int moverSide = side(moverPiece);
+
+        if (isThrone(r, c)) {
+            if (supportPiece == Piece.EMPTY) {
+                return true;
+            }
+            if (supportPiece == Piece.KING) {
+                if (moverSide == 0) {
+                    return kingBlackNeighborCount == 3;
+                }
+                return true;
+            }
+        }
+
+        if (isCorner(r, c)) {
+            return true;
+        }
+
+        return side(supportPiece) == moverSide;
+    }
+
+    public int blackNeighborCount(int r, int c) {
+        int count = 0;
+        int[][] dirs = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        for (int[] d : dirs) {
+            int nr = r + d[0];
+            int nc = c + d[1];
+            if (isInside(nr, nc) && get(nr, nc) == Piece.BLACK) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    public int kingBlackNeighborCount() {
+        int[] king = findKing(this);
+        if (king == null) {
+            return 0;
+        }
+        return blackNeighborCount(king[0], king[1]);
+    }
 
     //14.06 GEÄNDERT
     public boolean isForbiddenFor(int r, int c, int piece) {

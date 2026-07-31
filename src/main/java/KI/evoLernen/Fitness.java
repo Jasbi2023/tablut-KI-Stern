@@ -4,36 +4,14 @@ import KI.AlphaBeta;
 import tablut.*;
 
 public class Fitness {
-
-    /**
-     * Gegner, gegen den Fitness.evaluate() jede Kandidatenlösung testet.
-     * Startet mit den Default-Gewichten, kann aber über setBaseline()
-     * auf das bisher beste gefundene Individuum umgestellt werden (siehe
-     * GeneticAlgorithm.run()), damit der GA nicht nur "besser als der
-     * ursprüngliche Default" optimiert, sondern kontinuierlich gegen
-     * den jeweils stärksten bekannten Gegner antritt.
-     */
     private static EvaluationWeights baseline = new EvaluationWeights();
     private static final double TIMEOUT_PENALTY = -500;
     public static int lastWins;
     public static int lastDraws;
     public static int lastLosses;
     public static int lastTimeouts;
-
     private enum Outcome { WIN, DRAW, LOSS, TIMEOUT }
 
-    /**
-     * Stellt den Gegner für alle künftigen Fitness-Auswertungen um.
-     *
-     * WICHTIG: Alle bereits berechneten fitness-Werte (auch die von
-     * bereits als "evaluated" markierten Elite-Individuen) wurden gegen
-     * den ALTEN Gegner gemessen und sind danach nicht mehr vergleichbar
-     * mit neu berechneten Werten. Wer setBaseline() aufruft, muss dafür
-     * sorgen, dass evaluated auf der aktuellen Population zurückgesetzt
-     * wird (siehe GeneticAlgorithm.run()) - das übernimmt diese Methode
-     * bewusst NICHT selbst, damit Fitness keine Kenntnis von Population/
-     * Individual braucht.
-     */
     public static void setBaseline(EvaluationWeights newBaseline) {
         baseline = newBaseline != null ? newBaseline : new EvaluationWeights();
     }
@@ -117,9 +95,6 @@ public class Fitness {
 
             if (move == null) {
                 if (AlphaBeta.completed) {
-                    // Echtes Stalemate: kein legaler Zug, aber isTerminal() false.
-                    // Zählt als Remis (Ausgang ist offen, keine Aussage über
-                    // die Qualität von candidate).
                     if (verbose) {
                         System.out.println("Stalemate bei Zug " + turn
                                 + " (kein legaler Zug für Spieler " + state.getCurrentPlayer() + ")");

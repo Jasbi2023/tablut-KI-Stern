@@ -27,30 +27,21 @@ public class EvaluationWeights {
     public int kingPST = 1;
     public static final EvaluationWeights DEFAULT = new EvaluationWeights();
 
-    //======================================================AB HIER NEW
-
-    // ================================================================
     //NEW: Teamplay Weiß
-    // ================================================================
     public int whiteKingSupport = 90;
     public int whiteEscort = 25;
     public int whiteConnection = 15;
     public int whiteIsolationPenalty = 35;
     public int whiteBlocksKingPenalty = 80;
 
-    // ================================================================
     //NEW: Teamplay Schwarz
-    // ================================================================
     public int blackKingPressure = 35;
     public int blackEncirclement = 180;
     public int blackConnection = 12;
     public int blackIsolationPenalty = 25;
     public int blackEscapeBlock = 140;
 
-    // ================================================================
     // NEW: Gene-Vektor-Darstellung für den Genetic Algorithm
-    // ================================================================
-
     private static final class GeneSpec {
         final String name;
         final int defaultValue;
@@ -234,17 +225,9 @@ public class EvaluationWeights {
         return fromArray(genes);
     }
 
-    ///ÄNDERUNG FÜR VERBESSERUNG:
-    /// VORHER: toArray/fromArray --> massiver Garbage-Collector-Overhead
-    /// JETZT: ersetzen + einführung hilsmethoden, get/setGeneValue
-
-    /*
-     * Erzeugt eine mutierte Kopie DIESES Gewichtssatzes: jedes Gen wird mit Wahrscheinlichkeit perGeneRate gaußverteilt
-       um seinen AKTUELLEN Wert (nicht um DEFAULT!) verändert und an [min, max] geklemmt
-     * sigmaFraction skaliert die Standardabweichung relativ zur erlaubten Spannweite des jeweiligen Gens
-     * Mutation im Sinne von Beasley 2.3: sie wird NACH dem Crossover auf das fertige Kind angewendet, nicht davor, und wirkt
-       lokal um die vom Crossover geerbten Werte, nicht um einen globalen Referenzpunkt.
-     */
+    //ÄNDERUNG FÜR VERBESSERUNG:
+    // VORHER: toArray/fromArray --> massiver Garbage-Collector-Overhead
+    // JETZT: ersetzen + einführung hilsmethoden, get/setGeneValue
     public EvaluationWeights mutate(
             Random rng,
             double perGeneRate,

@@ -7,6 +7,7 @@ import KI.evoLernen.EvaluationWeights;
 import spielregeln.Zuggenerator;
 import tablut.*;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,32 +17,26 @@ public final class AlphaBeta {
     private AlphaBeta() {
     }
 
-    // Öffentliche Ergebnisse und Statistiken
     public static int nodes;
     public static boolean completed;
     public static int bestValue;
+
     public static int quiescenceCalls;
     public static int getMaxQuiescenceDepth;
-    // Diagnose: wie oft Delta-Pruning in der Ruhesuche einen Zug übersprungen hat
     public static int deltaPruneCount;
 
-    // Konfiguration
     private static final int WIN_SCORE = 1_000_000;
     private static final int DRAW_SCORE = 0;
     private static final int INF = 1_500_000_000;
-
     private static final boolean USE_QUIESCENCE = true;
+
+    //Reduziert von 4 auf 2 zusätzliche Schlag-Halbzüge.
     private static final int MAX_QUIESCENCE_DEPTH = 2;
     private static final int MAX_QUIESCENCE_MOVES_PER_NODE = 4;
     private static final int FULL_ORDERING_MIN_DEPTH = 2;
     private static final int PIECE_VALUE_ESTIMATE = 300;
     private static final boolean USE_DELTA_PRUNING = true;
-
-    // Aktuell gültige Delta-Pruning-Marge, aus den aktiven EvaluationWeights abgeleitet (siehe computeDeltaMargin())
-    // Erstinitialisierung erfolgt erst im static-Block unten, nach DEFAULT_WEIGHTS
     private static int deltaMargin;
-
-    // Sicherheitsfaktor für computeDeltaMargin(); bei Bedarf senken, falls deltaPruneCount nahe 0 bleibt
     private static final double DELTA_MARGIN_SAFETY_FACTOR = 1.5;
 
     private static int computeDeltaMargin(EvaluationWeights w) {
@@ -51,8 +46,12 @@ public final class AlphaBeta {
         maxSingleSwing = Math.max(maxSingleSwing, w.sandwichDanger);
         maxSingleSwing = Math.max(maxSingleSwing, w.openLineBonus);
         maxSingleSwing = Math.max(maxSingleSwing, w.whiteDangerPenalty);
+
+        // kingSafety/kingThroneDanger gehen quadratisch in die Zahl der
+        // schwarzen Nachbarn ein (max. 4 Nachbarn -> Faktor 16).
         maxSingleSwing = Math.max(maxSingleSwing, w.kingSafety * 16);
         maxSingleSwing = Math.max(maxSingleSwing, w.kingThroneDanger * 16);
+
         maxSingleSwing = Math.max(maxSingleSwing, w.blackEncirclement * 4);
 
         return (int) Math.round(maxSingleSwing * DELTA_MARGIN_SAFETY_FACTOR);
@@ -61,56 +60,74 @@ public final class AlphaBeta {
     private static final int TIME_CHECK_INTERVAL = 1024;
 
     private static final int[][] DIRS = {
-            {1, 0}, {-1, 0}, {0, 1}, {0, -1}
+            {1, 0},
+            {-1, 0},
+            {0, 1},
+            {0, -1}
     };
 
-    // Interner Zustand
     private static long deadlineNanos;
     private static int timeCheckCounter;
-
-    // Eine TT pro Gewichtssatz statt einer globalen, damit Self-Play-Training (wechselnde Gewichte) warme Caches behält
     private static final Map<EvaluationWeights, TranspositionTable> ttByWeights = new HashMap<>();
     private static final Map<EvaluationWeights, TranspositionTable> qttByWeights = new HashMap<>();
-
     private static TranspositionTable tt = new TranspositionTable();
-    // Eigene TT für die Ruhesuche, da "depth" dort etwas anderes bedeutet als in der regulären Suche.
     private static TranspositionTable qtt = new TranspositionTable();
 
-    private static final EvaluationWeights DEFAULT_WEIGHTS = new EvaluationWeights();
-    private static EvaluationWeights weights = DEFAULT_WEIGHTS;
+    private static final EvaluationWeights DEFAULT_WEIGHTS =
+            new EvaluationWeights();
 
+    private static EvaluationWeights weights =
+            DEFAULT_WEIGHTS;
+
+    /*
+     * Erst hier ist DEFAULT_WEIGHTS garantiert bereits konstruiert,
+     * daher die tatsächliche Erstinitialisierung von deltaMargin an
+     * dieser Stelle (siehe Kommentar bei der Felddeklaration oben).
+     */
     static {
         deltaMargin = computeDeltaMargin(DEFAULT_WEIGHTS);
     }
 
-    // Wiederverwendeter Puffer für vorberechnete Zugwerte (orderMoves() sortiert komplett vor der Rekursion)
-    private static int[] moveOrderScores = new int[128];
+    private static int[] moveOrderScores =
+            new int[128];
 
-    private static final TimeoutException TIMEOUT = new TimeoutException();
+    //Wiederverwendete Timeout-Exception ohne Stacktrace
+    private static final TimeoutException TIMEOUT =
+            new TimeoutException();
 
-    private static final class TimeoutException extends RuntimeException {
+    private static final class TimeoutException
+            extends RuntimeException {
+
         private TimeoutException() {
             super(null, null, false, false);
         }
     }
 
-    // Gewichte
-    public static void setWeights(EvaluationWeights newWeights) {
-        EvaluationWeights next = newWeights != null ? newWeights : DEFAULT_WEIGHTS;
+    public static void setWeights(
+            EvaluationWeights newWeights
+    ) {
+        EvaluationWeights next =
+                newWeights != null
+                        ? newWeights
+                        : DEFAULT_WEIGHTS;
 
         if (weights != next) {
             weights = next;
             deltaMargin = computeDeltaMargin(weights);
-
             tt = ttByWeights.computeIfAbsent(weights, w -> new TranspositionTable());
             qtt = qttByWeights.computeIfAbsent(weights, w -> new TranspositionTable());
         }
     }
 
-    // Root-Suche
-    public static Zug search(GameState state, int depth, long timeMs) {
+    public static Zug search(
+            GameState state,
+            int depth,
+            long timeMs
+    ) {
         if (state == null) {
-            throw new IllegalArgumentException("state darf nicht null sein");
+            throw new IllegalArgumentException(
+                    "state darf nicht null sein"
+            );
         }
 
         nodes = 0;
@@ -125,7 +142,9 @@ public final class AlphaBeta {
             return null;
         }
 
-        deadlineNanos = System.nanoTime() + timeMs * 1_000_000L;
+        deadlineNanos =
+                System.nanoTime()
+                        + timeMs * 1_000_000L;
 
         if (state.isTerminal()) {
             bestValue = terminalScore(state);
@@ -145,7 +164,8 @@ public final class AlphaBeta {
         try {
             checkTime();
 
-            List<Zug> moves = state.getPossibleMoves();
+            List<Zug> moves =
+                    state.getPossibleMoves();
 
             if (moves.isEmpty()) {
                 bestValue = DRAW_SCORE;
@@ -153,27 +173,56 @@ public final class AlphaBeta {
                 return null;
             }
 
-            long rootHash = state.getZobristHash();
-            TTEntry rootEntry = tt.get(rootHash);
-            Zug preferredMove = rootEntry != null ? rootEntry.bestMove : null;
+            long rootHash =
+                    state.getZobristHash();
 
-            orderMoves(state, moves, preferredMove, true);
+            TTEntry rootEntry =
+                    tt.get(rootHash);
+
+            Zug preferredMove =
+                    rootEntry != null
+                            ? rootEntry.bestMove
+                            : null;
+
+            /*
+             * Am Root wird vollständig sortiert.
+             */
+            orderMoves(
+                    state,
+                    moves,
+                    preferredMove,
+                    true
+            );
 
             int alpha = -INF;
             int beta = INF;
 
-            if (state.getCurrentPlayer() == Piece.WHITE) {
+            if (state.getCurrentPlayer()
+                    == Piece.WHITE) {
+
                 int best = -INF;
 
                 for (Zug move : moves) {
                     checkTime();
 
-                    GameState.Undo undo = state.makeMove(move);
+                    GameState.Undo undo =
+                            state.makeMove(move);
+
                     int value;
 
                     try {
-                        value = alphaBeta(state, depth - 1, alpha, beta, false);
+                        value = alphaBeta(
+                                state,
+                                depth - 1,
+                                alpha,
+                                beta,
+                                false
+                        );
                     } finally {
+                        /*
+                         * Auch bei Timeout muss der Spielzustand
+                         * immer vollständig zurückgesetzt werden.
+                         */
                         state.undoMove(undo);
                     }
 
@@ -182,23 +231,36 @@ public final class AlphaBeta {
                         bestMove = move;
                     }
 
-                    alpha = Math.max(alpha, best);
-                    if (alpha >= beta) break;
+                    alpha =
+                            Math.max(alpha, best);
+
+                    if (alpha >= beta) {
+                        break;
+                    }
                 }
 
                 bestValue = best;
 
             } else {
+
                 int best = INF;
 
                 for (Zug move : moves) {
                     checkTime();
 
-                    GameState.Undo undo = state.makeMove(move);
+                    GameState.Undo undo =
+                            state.makeMove(move);
+
                     int value;
 
                     try {
-                        value = alphaBeta(state, depth - 1, alpha, beta, true);
+                        value = alphaBeta(
+                                state,
+                                depth - 1,
+                                alpha,
+                                beta,
+                                true
+                        );
                     } finally {
                         state.undoMove(undo);
                     }
@@ -208,8 +270,12 @@ public final class AlphaBeta {
                         bestMove = move;
                     }
 
-                    beta = Math.min(beta, best);
-                    if (alpha >= beta) break;
+                    beta =
+                            Math.min(beta, best);
+
+                    if (alpha >= beta) {
+                        break;
+                    }
                 }
 
                 bestValue = best;
@@ -217,29 +283,46 @@ public final class AlphaBeta {
 
             completed = true;
 
+            /*
+             * Root-Ergebnis für die nächste
+             * Iterative-Deepening-Tiefe speichern.
+             */
             if (bestMove != null) {
-                tt.put(new TTEntry(rootHash, depth, bestValue, BoundType.EXACT, bestMove));
+                tt.put(
+                        new TTEntry(
+                                rootHash,
+                                depth,
+                                bestValue,
+                                BoundType.EXACT,
+                                bestMove
+                        )
+                );
             }
 
             return bestMove;
 
         } catch (TimeoutException ignored) {
-            // Bei Timeout: bereits geprüfter bestMove wird zurückgegeben (ggf. null),
-            // completed == false signalisiert dem Aufrufer eine unvollständige Tiefe.
             completed = false;
             return bestMove;
         }
     }
 
-    // Alpha-Beta-Knoten (früher getrennt als max()/min()); maximizing == true -> Weiß am Zug
-    private static int alphaBeta(GameState state, int depth, int alpha, int beta, boolean maximizing) {
+    private static int alphaBeta(
+            GameState state,
+            int depth,
+            int alpha,
+            int beta,
+            boolean maximizing
+    ) {
         checkTime();
 
+        // Terminalzustände dürfen nicht in die Ruhesuche gelangen.
         if (state.isTerminal()) {
             nodes++;
             return terminalScore(state);
         }
 
+        // Am normalen Suchhorizont beginnt die Ruhesuche.
         if (depth <= 0) {
             if (USE_QUIESCENCE) {
                 return quiescence(state, alpha, beta, MAX_QUIESCENCE_DEPTH, maximizing);
@@ -253,20 +336,37 @@ public final class AlphaBeta {
         int originalAlpha = alpha;
         int originalBeta = beta;
 
+        // getZobristHash() liefert den in GameState inkrementell
+        // verwalteten Hash zurück.
         long hash = state.getZobristHash();
         TTEntry entry = tt.get(hash);
 
         if (entry != null && entry.depth >= depth) {
-            if (entry.boundType == BoundType.EXACT) return entry.value;
-            if (entry.boundType == BoundType.LOWER_BOUND) alpha = Math.max(alpha, entry.value);
-            else if (entry.boundType == BoundType.UPPER_BOUND) beta = Math.min(beta, entry.value);
-            if (alpha >= beta) return entry.value;
+            if (entry.boundType == BoundType.EXACT) {
+                return entry.value;
+            }
+            if (entry.boundType == BoundType.LOWER_BOUND) {
+                alpha = Math.max(alpha, entry.value);
+            } else if (entry.boundType == BoundType.UPPER_BOUND) {
+                beta = Math.min(beta, entry.value);
+            }
+            if (alpha >= beta) {
+                return entry.value;
+            }
         }
 
         List<Zug> moves = state.getPossibleMoves();
-        if (moves.isEmpty()) return DRAW_SCORE;
 
-        orderMoves(state, moves, entry != null ? entry.bestMove : null, depth >= FULL_ORDERING_MIN_DEPTH);
+        if (moves.isEmpty()) {
+            return DRAW_SCORE;
+        }
+
+        orderMoves(
+                state,
+                moves,
+                entry != null ? entry.bestMove : null,
+                depth >= FULL_ORDERING_MIN_DEPTH
+        );
 
         int value = maximizing ? -INF : INF;
         Zug bestMove = null;
@@ -290,10 +390,15 @@ public final class AlphaBeta {
                 bestMove = move;
             }
 
-            if (maximizing) alpha = Math.max(alpha, value);
-            else beta = Math.min(beta, value);
+            if (maximizing) {
+                alpha = Math.max(alpha, value);
+            } else {
+                beta = Math.min(beta, value);
+            }
 
-            if (alpha >= beta) break;
+            if (alpha >= beta) {
+                break;
+            }
         }
 
         BoundType boundType = classifyBound(value, originalAlpha, originalBeta);
@@ -302,96 +407,189 @@ public final class AlphaBeta {
         return value;
     }
 
-    private static BoundType classifyBound(int value, int originalAlpha, int originalBeta) {
-        if (value <= originalAlpha) return BoundType.UPPER_BOUND;
-        if (value >= originalBeta) return BoundType.LOWER_BOUND;
+
+    // TT-Bound bestimmen
+    private static BoundType classifyBound(
+            int value,
+            int originalAlpha,
+            int originalBeta
+    ) {
+        if (value <= originalAlpha) {
+            return BoundType.UPPER_BOUND;
+        }
+        if (value >= originalBeta) {
+            return BoundType.LOWER_BOUND;
+        }
         return BoundType.EXACT;
     }
 
     // Zugordnung (reguläre Suche)
-    private static void orderMoves(GameState state, List<Zug> moves, Zug preferredMove, boolean fullOrdering) {
-        int size = moves.size();
-        if (size < 2) return;
+    private static void orderMoves(
+            GameState state,
+            List<Zug> moves,
+            Zug preferredMove,
+            boolean fullOrdering
+    ) {
+        int size =
+                moves.size();
 
-        if (!fullOrdering) {
-            promotePreferredMove(moves, preferredMove);
+        if (size < 2) {
             return;
         }
 
-        Board board = state.getBoard();
-        int player = state.getCurrentPlayer();
+        //Bei kleiner Resttiefe wird nur der TT-Bestmove an die erste Position gesetzt
 
+        if (!fullOrdering) {
+            promotePreferredMove(
+                    moves,
+                    preferredMove
+            );
+            return;
+        }
+
+        Board board =
+                state.getBoard();
+
+        int player =
+                state.getCurrentPlayer();
+
+        //König nur einmal pro Sortierung suchen.
         int kingRow = -1;
         int kingCol = -1;
 
         if (player == Piece.BLACK) {
-            int[] king = Board.findKing(board);
+            int[] king =
+                    Board.findKing(board);
             if (king != null) {
                 kingRow = king[0];
                 kingCol = king[1];
             }
         }
+        int[] scores =
+                ensureScoreCapacity(size);
 
-        int[] scores = ensureScoreCapacity(size);
-
-        for (int i = 0; i < size; i++) {
-            scores[i] = moveOrderScore(board, player, moves.get(i), preferredMove, kingRow, kingCol);
-        }
-
-        boolean whiteToMove = player == Piece.WHITE;
-        insertionSortByScore(moves, scores, size, whiteToMove);
-    }
-
-    // Leichte Zugordnung für die Ruhesuche: nur grobe Schlagzahl statt voller Heuristik
-    private static void orderQuiescenceMoves(Board board, int player, List<Zug> moves, Zug preferredMove) {
-        int size = moves.size();
-        if (size < 2) return;
-
-        int[] scores = ensureScoreCapacity(size);
+        // Wichtige Verbesserung: Jeder Zug wird genau einmal bewertet.
 
         for (int i = 0; i < size; i++) {
-            scores[i] = quiescenceMoveScore(board, player, moves.get(i), preferredMove);
+            scores[i] =
+                    moveOrderScore(
+                            board,
+                            player,
+                            moves.get(i),
+                            preferredMove,
+                            kingRow,
+                            kingCol
+                    );
         }
 
-        boolean whiteToMove = player == Piece.WHITE;
-        insertionSortByScore(moves, scores, size, whiteToMove);
+        boolean whiteToMove =
+                player == Piece.WHITE;
+        insertionSortByScore(
+                moves,
+                scores,
+                size,
+                whiteToMove
+        );
     }
 
-    private static void insertionSortByScore(List<Zug> moves, int[] scores, int size, boolean whiteToMove) {
+    private static void orderQuiescenceMoves(
+            Board board,
+            int player,
+            List<Zug> moves,
+            Zug preferredMove
+    ) {
+        int size =
+                moves.size();
+
+        if (size < 2) {
+            return;
+        }
+
+        int[] scores =
+                ensureScoreCapacity(size);
+
+        for (int i = 0; i < size; i++) {
+            scores[i] =
+                    quiescenceMoveScore(
+                            board,
+                            player,
+                            moves.get(i),
+                            preferredMove
+                    );
+        }
+
+        boolean whiteToMove =
+                player == Piece.WHITE;
+
+        insertionSortByScore(
+                moves,
+                scores,
+                size,
+                whiteToMove
+        );
+    }
+
+    private static void insertionSortByScore(
+            List<Zug> moves,
+            int[] scores,
+            int size,
+            boolean whiteToMove
+    ) {
         for (int i = 1; i < size; i++) {
             Zug move = moves.get(i);
             int score = scores[i];
             int j = i - 1;
-
             while (j >= 0 && comesBefore(score, scores[j], whiteToMove)) {
                 moves.set(j + 1, moves.get(j));
                 scores[j + 1] = scores[j];
                 j--;
             }
-
             moves.set(j + 1, move);
             scores[j + 1] = score;
         }
     }
 
-    private static boolean comesBefore(int candidate, int existing, boolean whiteToMove) {
-        // Weiß: hohe Werte zuerst. Schwarz: niedrige Werte zuerst.
-        return whiteToMove ? candidate > existing : candidate < existing;
+    private static boolean comesBefore(
+            int candidate,
+            int existing,
+            boolean whiteToMove
+    ) {
+        /*
+         * Weiß: hohe Werte zuerst.
+         * Schwarz: niedrige Werte zuerst.
+         */
+        if (whiteToMove) {
+            return candidate > existing;
+        }
+
+        return candidate < existing;
     }
 
-    private static int[] ensureScoreCapacity(int requiredSize) {
-        if (moveOrderScores.length >= requiredSize) return moveOrderScores;
+    private static int[] ensureScoreCapacity(
+            int requiredSize
+    ) {
+        if (moveOrderScores.length
+                >= requiredSize) {
 
-        int newSize = moveOrderScores.length;
-        while (newSize < requiredSize) newSize *= 2;
-
-        moveOrderScores = new int[newSize];
+            return moveOrderScores;
+        }
+        int newSize =
+                moveOrderScores.length;
+        while (newSize < requiredSize) {
+            newSize *= 2;
+        }
+        moveOrderScores =
+                new int[newSize];
         return moveOrderScores;
     }
 
-    private static void promotePreferredMove(List<Zug> moves, Zug preferredMove) {
-        if (preferredMove == null) return;
-
+    private static void promotePreferredMove(
+            List<Zug> moves,
+            Zug preferredMove
+    ) {
+        if (preferredMove == null) {
+            return;
+        }
         for (int i = 0; i < moves.size(); i++) {
             if (sameMove(moves.get(i), preferredMove)) {
                 if (i > 0) {
@@ -404,27 +602,43 @@ public final class AlphaBeta {
     }
 
     // Bewertung eines Zuges für die Reihenfolge (reguläre Suche)
-    private static int moveOrderScore(Board board, int player, Zug move, Zug preferredMove, int kingRow, int kingCol) {
+    private static int moveOrderScore(
+            Board board,
+            int player,
+            Zug move,
+            Zug preferredMove,
+            int kingRow,
+            int kingCol
+    ) {
+        //TT-Bestmove immer zuerst.
         if (preferredMove != null && sameMove(move, preferredMove)) {
-            return player == Piece.WHITE ? WIN_SCORE + 10 : -WIN_SCORE - 10;
+            if (player == Piece.WHITE) {
+                return WIN_SCORE + 10;
+            }
+            return -WIN_SCORE - 10;
         }
-
         int movingPiece = board.get(move.fromRow, move.fromCol);
         int score = 0;
 
+        /*
+         * König erreicht eine Ecke:
+         * unmittelbarer Gewinn für Weiß.
+         */
         if (movingPiece == Piece.KING && board.isCorner(move.toRow, move.toCol)) {
             return WIN_SCORE;
         }
 
         int captures = countPossibleCapturesAfterMove(board, move, player, movingPiece);
-
         if (captures > 0) {
-            score += player == Piece.WHITE ? captures * 5_000 : -captures * 5_000;
+            score += player == Piece.WHITE
+                    ? captures * 5_000
+                    : -captures * 5_000;
         }
 
         if (movingPiece == Piece.KING) {
             int before = distanceToClosestCorner(move.fromRow, move.fromCol);
             int after = distanceToClosestCorner(move.toRow, move.toCol);
+
             score += (before - after) * 200;
         }
 
@@ -434,6 +648,7 @@ public final class AlphaBeta {
             score -= (before - after) * 100;
         }
 
+        //PST-Differenz.
         if (movingPiece == Piece.WHITE) {
             score += PST.pst_white[move.toRow][move.toCol] - PST.pst_white[move.fromRow][move.fromCol];
         } else if (movingPiece == Piece.BLACK) {
@@ -441,7 +656,6 @@ public final class AlphaBeta {
         } else if (movingPiece == Piece.KING) {
             score += PST.pst_king[move.toRow][move.toCol] - PST.pst_king[move.fromRow][move.fromCol];
         }
-
         return score;
     }
 
@@ -451,7 +665,6 @@ public final class AlphaBeta {
         }
 
         int movingPiece = board.get(move.fromRow, move.fromCol);
-
         if (movingPiece == Piece.KING && board.isCorner(move.toRow, move.toCol)) {
             return player == Piece.WHITE ? WIN_SCORE : -WIN_SCORE;
         }
@@ -466,35 +679,43 @@ public final class AlphaBeta {
 
     private static int countPossibleCapturesAfterMove(Board board, Zug move, int player, int movingPiece) {
         int count = 0;
-
         for (int[] direction : DIRS) {
             int victimRow = move.toRow + direction[0];
             int victimCol = move.toCol + direction[1];
             int supportRow = victimRow + direction[0];
             int supportCol = victimCol + direction[1];
-
-            if (!board.isInside(victimRow, victimCol)) continue;
-            if (!board.isInside(supportRow, supportCol)) continue;
+            if (!board.isInside(victimRow, victimCol)) {
+                continue;
+            }
+            if (!board.isInside(supportRow, supportCol)) {
+                continue;
+            }
 
             int victim = getAfterMove(board, move, victimRow, victimCol, movingPiece);
+            boolean enemy;
 
-            boolean enemy = player == Piece.WHITE
-                    ? victim == Piece.BLACK
-                    : victim == Piece.WHITE || victim == Piece.KING;
-
-            if (!enemy) continue;
+            if (player == Piece.WHITE) {
+                enemy = victim == Piece.BLACK;
+            } else {
+                enemy = victim == Piece.WHITE || victim == Piece.KING;
+            }
+            if (!enemy) {
+                continue;
+            }
 
             int support = getAfterMove(board, move, supportRow, supportCol, movingPiece);
+            boolean friendlySupport;
 
-            boolean friendlySupport = player == Piece.WHITE
-                    ? support == Piece.WHITE || support == Piece.KING
-                    : support == Piece.BLACK;
+            if (player == Piece.WHITE) {
+                friendlySupport = support == Piece.WHITE || support == Piece.KING;
+            } else {
+                friendlySupport = support == Piece.BLACK;
+            }
 
             if (friendlySupport || board.isThrone(supportRow, supportCol) || board.isCorner(supportRow, supportCol)) {
                 count++;
             }
         }
-
         return count;
     }
 
@@ -549,7 +770,7 @@ public final class AlphaBeta {
         return null;
     }
 
-    // Geschätzter Materialgewinn eines Zuges für das Delta-Pruning (siehe Klassendoku für die Königs-Sonderregel)
+    // Geschätzter Materialgewinn eines Zuges für das Delta-Pruning (siehe Klassendoku für Details zur Königs-Sonderregel).
     private static int captureGainEstimate(Board board, int player, Zug move) {
         int movingPiece = board.get(move.fromRow, move.fromCol);
 
@@ -579,7 +800,7 @@ public final class AlphaBeta {
         qtt.put(new TTEntry(hash, remainingDepth, value, boundType, bestMove));
     }
 
-    // Ruhesuche (früher getrennt als quiescenceMax()/quiescenceMin()); maximizing == true -> Weiß am Zug
+    // Ruhesuche (früher getrennt als quiescenceMax()/quiescenceMin()); maximizing == true -> Weiß am Zug.
     private static int quiescence(GameState state, int alpha, int beta, int remainingDepth, boolean maximizing) {
         checkTime();
         nodes++;
@@ -695,11 +916,25 @@ public final class AlphaBeta {
     }
 
     // Transposition-Table-Statistiken
-    public static int getTTHits() { return tt.hits; }
-    public static int getTTMisses() { return tt.misses; }
-    public static int getTTStores() { return tt.stores; }
-    public static int getTTSize() { return tt.size(); }
-    public static int getQTTSize() { return qtt.size(); }
+    public static int getTTHits() {
+        return tt.hits;
+    }
+
+    public static int getTTMisses() {
+        return tt.misses;
+    }
+
+    public static int getTTStores() {
+        return tt.stores;
+    }
+
+    public static int getTTSize() {
+        return tt.size();
+    }
+
+    public static int getQTTSize() {
+        return qtt.size();
+    }
 
     public static void clearTT() {
         ttByWeights.clear();

@@ -145,6 +145,8 @@ public class GameState {
                 {1, 0}, {-1, 0}, {0, 1}, {0, -1}
         };
 
+        int kingBlackNeighbors = b.kingBlackNeighborCount();
+
         for (int[] d : dirs) {
             int er = r + d[0];
             int ec = c + d[1];
@@ -165,13 +167,13 @@ public class GameState {
                 continue;
             }
 
-            int enemy = piece == Piece.BLACK ? Piece.WHITE : Piece.BLACK;
-
-            // Normale Figuren: eigene Figur ODER Ecke als Schlaghilfe
-            if (victim == enemy && b.isInside(br, bc)) {
-                if (b.get(br, bc) == piece || b.isCorner(br, bc)) {
-                    capturePiece(b, er, ec, undo);
-                }
+            // Normale Figuren: eigene Figur, Ecke, leerer Thron oder
+            // besetzter Thron (König + 3 schwarze Nachbarn, nur Schwarz)
+            // als Schlaghilfe.
+            if (Board.side(victim) != -1
+                    && Board.side(victim) != Board.side(piece)
+                    && b.isCaptureSupport(br, bc, piece, kingBlackNeighbors)) {
+                capturePiece(b, er, ec, undo);
             }
         }
     }

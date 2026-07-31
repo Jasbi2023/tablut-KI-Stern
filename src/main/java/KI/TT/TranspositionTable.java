@@ -7,6 +7,7 @@ public class TranspositionTable {
 
     private final Map<Long, TTEntry> table = new HashMap<>();
 
+
     public void clear() {
         table.clear();
     }

@@ -121,6 +121,7 @@ public class Zuggenerator {
 
     private static boolean isCaptureMove(Board board, Zug move, int piece, int player) {
         int[][] dirs = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+        int kingBlackNeighbors = board.kingBlackNeighborCount();
 
         for (int[] dir : dirs) {
             int victimRow = move.toRow + dir[0];
@@ -141,20 +142,13 @@ public class Zuggenerator {
             }
 
             // Kein Gegner = kein Schlag
-            if (victim == Piece.EMPTY || victim == piece) {
+            if (Board.side(victim) == -1 || Board.side(victim) == Board.side(piece)) {
                 continue;
             }
 
             int behindRow = victimRow + dir[0];
             int behindCol = victimCol + dir[1];
-
-            if (!board.isInside(behindRow, behindCol)) {
-                continue;
-            }
-
-            int behind = board.get(behindRow, behindCol);
-
-            if (behind == piece || board.isCorner(behindRow, behindCol)) {
+            if (board.isCaptureSupport(behindRow, behindCol, piece, kingBlackNeighbors)) {
                 return true;
             }
         }

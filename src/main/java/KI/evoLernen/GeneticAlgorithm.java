@@ -17,11 +17,9 @@ import java.util.Random;
  */
 
 public class GeneticAlgorithm {
-
-    // ---- Parameter, bei Bedarf anpassen ----
     private static final int POPULATION_SIZE = 20;
     private static final int GENERATIONS = 20;
-    private static final double ELITE_FRACTION = 0.2;      // Top 20% behalten
+    private static final double ELITE_FRACTION = 0.2;// Top 20% behalten
     private static final double MIN_MUTATION_RATE = 0.03;//min Mutation
     private static final double MAX_MUTATION_RATE = 0.2; //max Mutation
     private static final int STAGNATION_LIMIT = 5; //nach 5 Generationen ohne Verbesserung wird die max Rate erreicht
@@ -73,22 +71,6 @@ public class GeneticAlgorithm {
 
                 if (overallBest == null || genBest.fitness > overallBest.fitness) {
                     overallBest = cloneAsBest(genBest);
-
-                    /*
-                     * Baseline auf das neue beste Individuum umstellen: ab
-                     * jetzt spielt jede Fitness-Auswertung gegen den
-                     * stärksten bisher gefundenen Gegner statt dauerhaft
-                     * gegen die ursprünglichen Default-Gewichte. Ohne das
-                     * würde die Fitness sättigen, sobald die Population
-                     * den Default zuverlässig schlägt, und es gäbe keinen
-                     * Druck mehr, sich weiter zu verbessern.
-                     *
-                     * Alle bisher berechneten fitness-Werte wurden gegen
-                     * den ALTEN Gegner gemessen und sind daher nicht mehr
-                     * vergleichbar - die gesamte aktuelle Population muss
-                     * deshalb neu bewertet werden, auch bereits als
-                     * "evaluated" markierte Individuen.
-                     */
                     Fitness.setBaseline(overallBest.weights.copy());
                     for (Individual ind : sorted) {
                         ind.evaluated = false;
@@ -106,9 +88,7 @@ public class GeneticAlgorithm {
                         describeWeights(genBest.weights));
                 log.flush();
 
-                // Beasley Kap. 2.4 / Figur 1: zusätzlich zur festen Generationenzahl
-                // abbrechen, wenn die Population bereits konvergiert ist - weiteres
-                // Rechnen würde kaum noch etwas verändern
+                // Beasley Kap. 2.4 / Figur 1
                 if (population.isConverged(CONVERGENCE_THRESHOLD)) {
                     System.out.println("Population konvergiert nach Generation " + generation + " - Abbruch.");
                     break;
@@ -142,20 +122,10 @@ public class GeneticAlgorithm {
 
         int eliteCount = Math.max(1, (int) Math.round(POPULATION_SIZE * ELITE_FRACTION));
         List<Individual> nextIndividuals = new ArrayList<>(POPULATION_SIZE);
-
-        // Elitismus: die Besten unverändert (als echte Kopie, kein Aliasing) übernehmen.
-        // Fitness + evaluated werden mitkopiert, da die Gewichte identisch sind und
-        // Fitness.evaluate() deterministisch denselben Wert liefern würde - so
-        // wird die teure Self-Play-Auswertung für diese Individuen nicht wiederholt.
         for (int i = 0; i < eliteCount && i < sortedParents.size(); i++) {
             Individual parent = sortedParents.get(i);
             Individual eliteCopy = new Individual(parent.weights.copy());
             eliteCopy.fitness = parent.fitness;
-            // War der Elternteil (z.B. durch einen Baseline-Wechsel in
-            // run()) als "nicht mehr evaluated" markiert, muss das auch
-            // für die Kopie gelten - sonst würde die Elite mit einem
-            // fitness-Wert weiterleben, der gegen den alten Gegner
-            // gemessen wurde.
             eliteCopy.evaluated = parent.evaluated;
             eliteCopy.wins = parent.wins;
             eliteCopy.draws = parent.draws;
@@ -215,12 +185,7 @@ public class GeneticAlgorithm {
         return a.fitness >= b.fitness ? a : b;
     }
 
-    /**
-     * Uniform Crossover auf Gen-Ebene: erzeugt aus zwei Eltern ZWEI komplementäre Kinder
-     * Jedes Gen kommt bei Kind 1 zufällig von A oder B - Kind 2 bekommt für dasselbe Gen automatisch den jeweils
-     ANDEREN Elternteil
-     * Das nutzt die Rekombination vollständig aus statt die komplementäre Hälfte der Information zu verwerfen.
-     */
+    //Uniform Crossover auf Gen-Ebene
     private EvaluationWeights[] crossover(
             EvaluationWeights parentA,
             EvaluationWeights parentB
@@ -260,10 +225,7 @@ public class GeneticAlgorithm {
         return sb.toString();
     }
 
-    /**
-     * Schreibt die besten gefundenen Gewichte in eine Textdatei, formatiert für EvaluationWeights.DEFAULT
-     * Nutzt EvaluationWeights.geneName(i) statt einer eigenen, separat gepflegten Namensliste
-     */
+
     private void saveBestWeights(Individual best) throws IOException {
         try (PrintWriter out = new PrintWriter(new FileWriter(BEST_WEIGHTS_FILE))) {
             out.println("Bestes Individuum, Fitness = " + best.fitness);

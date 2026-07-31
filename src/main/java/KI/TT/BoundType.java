@@ -5,5 +5,3 @@ public enum BoundType { //Alpha-Beta kennt oft den exakten Wert gar nicht, desha
     LOWER_BOUND,
     UPPER_BOUND
 }
-
-

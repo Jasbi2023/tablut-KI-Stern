@@ -51,7 +51,7 @@ public class Population {
         return individuals.stream().min(Comparator.comparingDouble(ind -> ind.fitness)).orElse(null);
     }
 
-    //Konvergenz-Check nach Beasley Kap. 2.4
+    //Konvergenz-Check nach Beasley Kap. 2.4 -> Bericht nicht vergessen
     public boolean isConverged(double geneConvergenceThreshold) {
         int n = individuals.size();
         if (n == 0) return false;

@@ -109,7 +109,8 @@ public class Bewertungsfunktion {
 
         switch (phase) {
             case STARTSTELLUNG:
-
+                // Früh: König nicht zu lange auf dem Thron lassen,
+                // aber Material und Struktur bleiben wichtig.
                 if (king[0] == 4 && king[1] == 4) {
                     score -= 300;
                 }
@@ -182,6 +183,8 @@ public class Bewertungsfunktion {
         if(isKingNextToThrone(kingR,kingC)){
             return -blackNeighbors * blackNeighbors * w.kingSafety * 2;
         }
+
+        // Normalfall: schwarze Nachbarn sind sehr gefährlich.
         return -blackNeighbors * blackNeighbors * w.kingSafety;
     }
 
@@ -329,7 +332,10 @@ public class Bewertungsfunktion {
         return lineScore;
     }
 
+    // ================================================================
     // Gefahr normaler weißer Figuren
+    // ================================================================
+
     private static int evaluateWhiteSoldierDanger(Board b, EvaluationWeights w) {
         int penalty = 0;
 
@@ -342,6 +348,7 @@ public class Bewertungsfunktion {
                 }
             }
         }
+
         return penalty;
     }
 
@@ -361,6 +368,7 @@ public class Bewertungsfunktion {
                 return true;
             }
         }
+
         return false;
     }
 
@@ -408,6 +416,7 @@ public class Bewertungsfunktion {
                 if (b.isForbiddenFor(r, c, Piece.BLACK)) {
                     break;
                 }
+
                 r += d[0];
                 c += d[1];
             }
@@ -416,10 +425,13 @@ public class Bewertungsfunktion {
         return false;
     }
 
+    //======================================================
     // NEW: TEAM PLAY FOR WHITE
     // - weiße Figur soll den König unterstützen
     // - weiße Figur sollen nicht isoliert rumstehen
     // - weiße Figur sollen den König nicht blockieren
+    //======================================================
+
     private static int evaluateWhiteTeamplay(Board b, int kingR, int kingC, EvaluationWeights w) {
         int score = 0;
         int adjacentWhiteToKing = 0;
@@ -436,11 +448,14 @@ public class Bewertungsfunktion {
                 if (distToKing <= 2) {
                     score += (3 - distToKing) * w.whiteEscort;
                 }
+
+                // Direkt angrenzende weiße Figuren schützen den König.
                 if (distToKing == 1) {
                     adjacentWhiteToKing++;
                     score += w.whiteKingSupport;
                 }
 
+                // Verbundene weiße Figuren sind besser als Einzelkämpfer.
                 int friendlyNeighbors = countFriendlyNeighbors(b, r, c, Piece.WHITE);
 
                 if (friendlyNeighbors > 0) {
@@ -450,17 +465,25 @@ public class Bewertungsfunktion {
                 }
             }
         }
+
+            /*
+             * 1-2 weiße Figuren direkt neben dem König sind gut.
+             * 3-4 können aber seine Beweglichkeit blockieren.
+             */
             if (adjacentWhiteToKing >= 3) {
                 score -= (adjacentWhiteToKing - 2) * w.whiteBlocksKingPenalty;
             }
             return score;
     }
 
+    // ================================================================
     // NEU: Teamplay Schwarz
     // - Schwarze Figuren sollen nicht einzeln jagen.
     // - sollen Druckzonen bilden
     // - sollen Fluchtlinien des Königs blockieren
     // - sollen gegenüberliegende Druckpaare erzeugen
+    // ================================================================
+
     private static int evaluateBlackTeamplay(Board b, int kingR, int kingC, EvaluationWeights w) {
         int score = 0;
         int blackNearKing = 0;
@@ -473,11 +496,13 @@ public class Bewertungsfunktion {
                 }
                 int distToKing = Math.abs(r - kingR) + Math.abs(c - kingC);
 
+                // Schwarze Figuren in Königsnähe erhöhen Druck.
                 if (distToKing <= 3) {
                     score -= (4 - distToKing) * w.blackKingPressure;
                     blackNearKing++;
                 }
 
+                // Schwarze Figuren sollen ebenfalls verbunden agieren.
                 int friendlyNeighbors = countFriendlyNeighbors(b, r, c, Piece.BLACK);
 
                 if (friendlyNeighbors > 0) {
@@ -487,17 +512,22 @@ public class Bewertungsfunktion {
                 }
             }
         }
-        // Je mehr schwarze Figuren nahe am König sind, desto stärker der koordinierte Druck
+        // Je mehr schwarze Figuren nahe am König sind, desto stärker der koordinierte Druck.
         score -= blackNearKing * blackNearKing * w.blackKingPressure;
 
+        // Gegenüberliegende schwarze Figuren um den König sind sehr gefährlich.
         score += evaluateOppositeBlackPressure(b, kingR, kingC, w);
+
+        // Schwarz soll offene Fluchtlinien blockieren können.
         score += evaluateBlackEscapeBlocking(b, kingR, kingC, w);
 
         return score;
     }
 
-
+    // ================================================================
     // NEU: Verbundene Figuren zählen
+    // ================================================================
+
     private static int countFriendlyNeighbors(Board b, int r, int c, int color) {
         int count = 0;
 
@@ -520,7 +550,10 @@ public class Bewertungsfunktion {
         return count;
     }
 
+    // ================================================================
     // NEU: Schwarze Druckpaare um den König
+    // ================================================================
+
     private static int evaluateOppositeBlackPressure(Board b, int kingR, int kingC, EvaluationWeights w) {
         int score = 0;
         boolean up = isBlackAt(b, kingR - 1, kingC);
@@ -538,6 +571,10 @@ public class Bewertungsfunktion {
         if (left) blackNeighbors++;
         if (right) blackNeighbors++;
 
+        /*
+            * Wenn der König neben dem Thron steht, ist hoher Nachbarschaftsdruck
+            * besonders gefährlich.
+            */
         if (isKingNextToThrone(kingR, kingC) && blackNeighbors >= 2) {
             score -= blackNeighbors * w.blackEncirclement;
         } else if (blackNeighbors >= 2) {
@@ -546,7 +583,10 @@ public class Bewertungsfunktion {
         return score;
     }
 
+    // ================================================================
     // NEU: Schwarz blockiert Fluchtlinien
+    // ================================================================
+
     private static int evaluateBlackEscapeBlocking(Board b, int kingR, int kingC, EvaluationWeights w) {
         int score = 0;
 
@@ -568,6 +608,10 @@ public class Bewertungsfunktion {
                 nc += d[1];
             }
 
+            /*
+                * Falls eine Richtung zur Ecke offen ist, prüft die Bewertung,
+                * ob schwarze Figuren Felder auf dieser Linie erreichen und blockieren könnten.
+                */
             if (lineTowardsCorner) {
                 int blockableSquares = countBlackReachableSquaresOnLine(b, kingR, kingC, d[0], d[1]);
                 score -= blockableSquares * w.blackEscapeBlock;

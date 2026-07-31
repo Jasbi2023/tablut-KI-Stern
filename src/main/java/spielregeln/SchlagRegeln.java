@@ -19,8 +19,9 @@ public class SchlagRegeln {
     }
 
     private void checkCapturesAround(Board b, int r, int c, int player) {
+        int kingBlackNeighbors = b.kingBlackNeighborCount();
         for (int[] d : DIRS) {
-            checkDirection(b, r, c, d[0], d[1], player);
+            checkDirection(b, r, c, d[0], d[1], player, kingBlackNeighbors);
         }
     }
 
@@ -29,7 +30,8 @@ public class SchlagRegeln {
                                 int attackerCol,
                                 int dirRow,
                                 int dirCol,
-                                int player) {
+                                int player,
+                                int kingBlackNeighbors) {
 
         int victimRow = attackerRow + dirRow;
         int victimCol = attackerCol + dirCol;
@@ -55,18 +57,10 @@ public class SchlagRegeln {
             return;
         }
 
-        /*
-         * Normale Figur:
-         * Sie wird geschlagen, wenn direkt hinter ihr eine eigene Figur steht.
-         */
         int behindRow = victimRow + dirRow;
         int behindCol = victimCol + dirCol;
 
-        if (!b.isInside(behindRow, behindCol)) {
-            return;
-        }
-
-        if (isOwnCaptureSupport(b, behindRow, behindCol, player)) {
+        if (b.isCaptureSupport(behindRow, behindCol, player, kingBlackNeighbors)) {
             b.set(victimRow, victimCol, Piece.EMPTY);
         }
     }
@@ -78,31 +72,6 @@ public class SchlagRegeln {
 
         if (player == Piece.WHITE) {
             return piece == Piece.BLACK;
-        }
-
-        return false;
-    }
-
-    private boolean isOwnCaptureSupport(Board b, int r, int c, int player) {
-        if (!b.isInside(r, c)) {
-            return false;
-        }
-
-        int piece = b.get(r, c);
-
-        // Eigene normale Figur reicht
-        if (piece == player) {
-            return true;
-        }
-
-        // König zählt für Weiß als eigene Figur
-        if (player == Piece.WHITE && piece == Piece.KING) {
-            return true;
-        }
-
-        // Eckfelder zählen als Joker / Schlaghilfe für beide Seiten
-        if (b.isCorner(r, c)) {
-            return true;
         }
 
         return false;
