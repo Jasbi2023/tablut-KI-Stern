@@ -8,8 +8,8 @@ public final class ZobristHashing {
     private static final long WHITE_TO_MOVE;
     private static final long BLACK_TO_MOVE;
 
-    static {
-        Random random = new Random(123456789L);
+    static { //long erzeugen ist schneller als das komplette Board zu vergleichen deshalb ZorbistHashing
+        Random random = new Random(123456789L); //Random-Generator mit festem Seed erzeugt. --> Dadurch entstehen bei jedem Programmstart dieselben Schlüssel.
 
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {

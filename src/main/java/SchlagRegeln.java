@@ -1,148 +1,159 @@
 public class SchlagRegeln {
-
-
+    private static final int[][] DIRS = {
+            {-1, 0}, {1, 0}, {0, -1}, {0, 1}
+    };
 
     public void applyMove(Board b, Zug m, int player) {
         int piece = b.get(m.fromRow, m.fromCol);
+
         b.set(m.fromRow, m.fromCol, Piece.EMPTY);
         b.set(m.toRow, m.toCol, piece);
 
         checkCapturesAround(b, m.toRow, m.toCol, player);
     }
 
-
     private void checkCapturesAround(Board b, int r, int c, int player) {
-        checkDirection(b, r, c, -1, 0, player);   // oben
-        checkDirection(b, r, c, 1, 0, player);    // unten
-        checkDirection(b, r, c, 0, -1, player);   // links
-        checkDirection(b, r, c, 0, 1, player);    // rechts
+        for (int[] d : DIRS) {
+            checkDirection(b, r, c, d[0], d[1], player);
+        }
+    }
+
+    private void checkDirection(Board b,
+                                int attackerRow,
+                                int attackerCol,
+                                int dirRow,
+                                int dirCol,
+                                int player) {
+
+        int victimRow = attackerRow + dirRow;
+        int victimCol = attackerCol + dirCol;
+
+        if (!b.isInside(victimRow, victimCol)) {
+            return;
+        }
+
+        int victimPiece = b.get(victimRow, victimCol);
+
+        if (!isEnemyPiece(victimPiece, player)) {
+            return;
+        }
+        if (victimPiece == Piece.KING) {
+            if (player == Piece.BLACK) {
+                checkKingCapture(b, victimRow, victimCol);
+            }
+            return;
+        }
+        int behindRow = victimRow + dirRow;
+        int behindCol = victimCol + dirCol;
+
+        if (!b.isInside(behindRow, behindCol)) {
+            return;
+        }
+
+        if (isOwnCaptureSupport(b, behindRow, behindCol, player)) {
+            b.set(victimRow, victimCol, Piece.EMPTY);
+        }
     }
 
     private boolean isEnemyPiece(int piece, int player) {
         if (player == Piece.BLACK) {
-            return (piece == Piece.WHITE || piece == Piece.KING);
-        } else {
-            return (piece == Piece.BLACK);
+            return piece == Piece.WHITE || piece == Piece.KING;
         }
+
+        if (player == Piece.WHITE) {
+            return piece == Piece.BLACK;
+        }
+
+        return false;
     }
 
-    private void checkDirection(
-            Board board,
-            int attackerRow,
-            int attackerCol,
-            int dirRow,
-            int dirCol,
-            int player
-    ) {
-        // Position des möglichen Opfers
-        int victimRow = attackerRow + dirRow;
-        int victimCol = attackerCol + dirCol;
+    private boolean isOwnCaptureSupport(Board b, int r, int c, int player) {
+        int piece = b.get(r, c);
 
-        if (!board.isInside(victimRow, victimCol)) return;
-
-        int victimPiece = board.get(victimRow, victimCol);
-
-        if (!isEnemyPiece(victimPiece, player)) return;
-
-        // König hat eigene Regeln
-        if (victimPiece == Piece.KING) {
-            checkKingCapture(board, victimRow, victimCol);
-            return;
+        if (piece == player) {
+            return true;
+        }
+        if (player == Piece.WHITE && piece == Piece.KING) {
+            return true;
         }
 
-        // Normale Figur → prüfen, ob sie "eingeklemmt" ist
-        int behindRow = victimRow + dirRow;
-        int behindCol = victimCol + dirCol;
-
-        if (!board.isInside(behindRow, behindCol)) return;
-
-        // Bedingung 1: eigener Stein hinter Opfer
-        if (board.get(behindRow, behindCol) == player || board.get(behindRow, behindCol) == Piece.KING){
-            board.set(victimRow, victimCol, Piece.EMPTY);
-            return;
-        }
-
-        // Bedingung 2: Ecke --> geändert
-        if(player == 2) { //wenn 0 schwarz ist
-            if (board.isCorner(behindRow, behindCol)) {
-                board.set(victimRow, victimCol, Piece.EMPTY);
-                return;
-            }
-
-        // Bedingung 3: Thron --> geändert
-        } else if (player == 1){ //bzw player 1 weiß
-            if (board.isThrone(behindRow, behindCol)) {
-                board.set(victimRow, victimCol, Piece.EMPTY);
-            }
-        }
+        return false;
     }
 
-    private void checkKingCapture(Board board, int kingRow, int kingCol) {
+    private void checkKingCapture(Board b, int kingRow, int kingCol) {
 
-        // Fall 1: König auf Thron → 4 Schwarze nötig
-        if (board.isThrone(kingRow, kingCol)) {
+        /*
+         * Fall 1:
+         * König steht auf dem Thron.
+         * Dann braucht Schwarz vier schwarze Nachbarn.
+         */
+        if (b.isThrone(kingRow, kingCol)) {
             boolean surrounded =
-                    isBlack(board, kingRow - 1, kingCol) &&
-                            isBlack(board, kingRow + 1, kingCol) &&
-                            isBlack(board, kingRow, kingCol - 1) &&
-                            isBlack(board, kingRow, kingCol + 1);
+                    isBlack(b, kingRow - 1, kingCol) &&
+                            isBlack(b, kingRow + 1, kingCol) &&
+                            isBlack(b, kingRow, kingCol - 1) &&
+                            isBlack(b, kingRow, kingCol + 1);
 
             if (surrounded) {
-                board.set(kingRow, kingCol, Piece.EMPTY);
+                b.set(kingRow, kingCol, Piece.EMPTY);
             }
+
             return;
         }
 
-        // Fall 2: König neben dem Thron → 3 Schwarze nötig
+        /*
+         * Fall 2:
+         * König steht direkt neben dem Thron.
+         * Dann reichen drei schwarze Nachbarn.
+         */
         if (isAdjacentToThrone(kingRow, kingCol)) {
-
-            int blackNeighbors = 0;
-            if (isBlack(board, kingRow - 1, kingCol)) blackNeighbors++;
-            if (isBlack(board, kingRow + 1, kingCol)) blackNeighbors++;
-            if (isBlack(board, kingRow, kingCol - 1)) blackNeighbors++;
-            if (isBlack(board, kingRow, kingCol + 1)) blackNeighbors++;
+            int blackNeighbors = countBlackNeighbors(b, kingRow, kingCol);
 
             if (blackNeighbors >= 3) {
-                board.set(kingRow, kingCol, Piece.EMPTY);
+                b.set(kingRow, kingCol, Piece.EMPTY);
             }
+
             return;
         }
 
-        // Fall 3: König zwischen schwarzem Stein und Ecke
-        if (isBetweenBlackAndCorner(board, kingRow, kingCol)) {
-            board.set(kingRow, kingCol, Piece.EMPTY);
-            return;
+        /*
+         * Fall 3:
+         * König ist nicht auf und nicht direkt neben dem Thron.
+         * Dann reichen zwei schwarze Figuren auf gegenüberliegenden Seiten.
+         */
+        boolean verticalCapture =
+                isBlack(b, kingRow - 1, kingCol) &&
+                        isBlack(b, kingRow + 1, kingCol);
+
+        boolean horizontalCapture =
+                isBlack(b, kingRow, kingCol - 1) &&
+                        isBlack(b, kingRow, kingCol + 1);
+
+        if (verticalCapture || horizontalCapture) {
+            b.set(kingRow, kingCol, Piece.EMPTY);
         }
+    }
 
-        // Fall 4: König normal zwischen zwei schwarzen Steinen
-        boolean verticalSandwich =
-                isBlack(board, kingRow - 1, kingCol) &&
-                        isBlack(board, kingRow + 1, kingCol);
+    private int countBlackNeighbors(Board b, int r, int c) {
+        int count = 0;
 
-        boolean horizontalSandwich =
-                isBlack(board, kingRow, kingCol - 1) &&
-                        isBlack(board, kingRow, kingCol + 1);
+        if (isBlack(b, r - 1, c)) count++;
+        if (isBlack(b, r + 1, c)) count++;
+        if (isBlack(b, r, c - 1)) count++;
+        if (isBlack(b, r, c + 1)) count++;
 
-        if (verticalSandwich || horizontalSandwich) {
-            board.set(kingRow, kingCol, Piece.EMPTY);
-        }
+        return count;
+    }
+
+    private boolean isAdjacentToThrone(int r, int c) {
+        return (r == 3 && c == 4) ||
+                (r == 5 && c == 4) ||
+                (r == 4 && c == 3) ||
+                (r == 4 && c == 5);
     }
 
     private boolean isBlack(Board b, int r, int c) {
         return b.isInside(r, c) && b.get(r, c) == Piece.BLACK;
     }
 
-    private boolean isAdjacentToThrone(int r, int c) {
-        return (Math.abs(r - 4) + Math.abs(c - 4) == 1);
-    }
-
-    private boolean isBetweenBlackAndCorner(Board b, int kr, int kc) {
-
-        if (b.isCorner(kr, kc + 1) && isBlack(b, kr, kc - 1)) return true;
-        if (b.isCorner(kr, kc - 1) && isBlack(b, kr, kc + 1)) return true;
-        if (b.isCorner(kr + 1, kc) && isBlack(b, kr - 1, kc)) return true;
-        if (b.isCorner(kr - 1, kc) && isBlack(b, kr + 1, kc)) return true;
-
-        return false;
-    }
 }

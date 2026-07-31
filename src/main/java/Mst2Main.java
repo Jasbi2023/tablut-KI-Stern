@@ -5,29 +5,31 @@ public class Mst2Main {
 
     public static void main(String[] args) {
 
-/*            runAllTests(
+  /*         runAllTests(
                     TablutFEN.fromFEN("x2sss2x/4s4/4w4/s3w3s/sswwkwwss/s3w3s/4w4/4s4/x2sss2x"),
                     Piece.WHITE,
                     "Startstellung"
             );
 
+   */
 
 
-            runAllTests(
-                    TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/ssr1kww1s/s3w3s/3w5/4s4/x2sss2x"),
-                    Piece.BLACK,
-                    "Mittelspiel"
-            );
-
- */
 
         runAllTests(
-                TablutFEN.fromFEN("x3s3x/9/4w4/8s/s1sk1w1ss/s1wsw4/9/9/x7x"),
+                TablutFEN.fromFEN("x2sss2x/9/4w4/s3w3s/ssr1kww1s/s3w3s/3w5/4s4/x2sss2x"),
                 Piece.BLACK,
-                "Endspiel"
+                "Mittelspiel"
         );
 
 
+/*
+         runAllTests(
+                    TablutFEN.fromFEN("x3s3x/9/4w4/8s/s1sk1w1ss/s1wsw4/9/9/x7x"),
+                    Piece.BLACK,
+                    "Endspiel"
+            );
+
+*/
     }
 
     private static void runAllTests(Board board, int player, String name) {
@@ -68,30 +70,20 @@ public class Mst2Main {
     }
 
     private static void runIterativeDeepeningTest(GameState state, long timeMs) {
-/*
-        System.out.println("\nMinimax ohne Cutoffs:");
 
-        long startMM = System.currentTimeMillis();
-        Zug bestMM = IterativeDeepening.searchMinimax(state, timeMs);
-        long endMM = System.currentTimeMillis();
-
-        printIterativeResult(bestMM, endMM - startMM, false);
-
- */
-
-        System.out.println("\nAlpha-Beta mit Cutoffs, Tiefe 4:");
+        System.out.println("\nAlpha-Beta mit Cutoffs:");
 
         AlphaBeta.clearTT();
 
         long startAB = System.currentTimeMillis();
-        Zug bestAB = AlphaBeta.search(state.clone(), 4, TWO_MINUTES);
+        Zug bestAB = IterativeDeepening.searchAlphaBeta(state.clone(), timeMs);
         long endAB = System.currentTimeMillis();
 
-        printFixedDepthResult(bestAB, AlphaBeta.completed, AlphaBeta.bestValue, AlphaBeta.nodes, endAB - startAB);
+        printIterativeResult(bestAB, endAB - startAB, true);
     }
 
     private static void runDepthFourTest(GameState state) {
-
+/*
         System.out.println("\nMinimax ohne Cutoffs, Tiefe 4:");
 
         GameState stateMM = state.clone();
@@ -103,6 +95,8 @@ public class Mst2Main {
         printFixedDepthResult(bestMM, Minimax.completed, Minimax.bestValue, Minimax.nodes, endMM - startMM);
 
         System.out.println("\nAlpha-Beta mit Cutoffs, Tiefe 4:");
+
+ */
 
         AlphaBeta.clearTT(); // WICHTIG: vor festem AlphaBeta-Test leeren
 

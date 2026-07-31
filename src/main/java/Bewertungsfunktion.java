@@ -16,8 +16,9 @@ public class Bewertungsfunktion {
         int kingC = -1;
 
         int score = 0;
-        //int whiteMobility = 0;
-        //int blackMobility = 0;
+        int whiteMobility = 0;
+        int blackMobility = 0;
+        int kingMobility = 0;
 
         for (int r = 0; r < 9; r++) {
             for (int c = 0; c < 9; c++) {
@@ -26,39 +27,55 @@ public class Bewertungsfunktion {
                 if (p == Piece.WHITE) {
                     white++;
                     score += PST.pst_white[r][c];
-                    //whiteMobility += Zuggenerator.countMovesForPiece(b, r, c);
+                    whiteMobility += Zuggenerator.countMovesForPiece(b, r, c);
 
                 } else if (p == Piece.BLACK) {
                     black++;
                     score -= PST.pst_black[r][c];
-                    //blackMobility += Zuggenerator.countMovesForPiece(b, r, c);
+                    blackMobility += Zuggenerator.countMovesForPiece(b, r, c);
 
                 } else if (p == Piece.KING) {
                     kingR = r;
                     kingC = c;
                     score += PST.pst_king[r][c];
+                    kingMobility += Zuggenerator.countMovesForPiece(b, r, c);
                 }
             }
         }
 
         if (kingR == -1) return -10000;
 
+        // Material
         score += white * 5;
         score -= black * 5;
 
+        // König soll Richtung Ecke gehen
         int dist = distanceToClosestCorner(kingR, kingC);
-        score -= dist * 3;
+        score -= dist * 40;
 
+        // König soll nicht dauerhaft auf dem Thron bleiben
+        if (!(kingR == 4 && kingC == 4)) {
+            score += 250;
+        }
+
+        // Königssicherheit
         int blackNeighbors = countAdjBlack(b, kingR, kingC);
         score -= blackNeighbors * 10;
 
-        //score += whiteMobility / 2;
-        //score -= blackMobility / 2;
+        // Mobilität
+        score += whiteMobility / 2;
+        score -= blackMobility / 2;
+        score += kingMobility * 10;
 
+        // Direkter Fluchtweg ist fast Gewinn
         if (kingCanReachCorner(b, kingR, kingC)) {
-            score += 50;
+            score += 3000;
         }
 
+        // Normale weiße Figuren sollen nicht freiwillig in Schlaggefahr laufen
+        score += evaluateWhiteSoldierDanger(b);
+
+        // Weitere Heuristiken
         score += evaluateKingSafety(kingR, kingC, blackNeighbors);
         score += evaluateBlackWalls(b) / 2;
         score += evaluateSandwichDanger(b, kingR, kingC);
@@ -91,20 +108,23 @@ public class Bewertungsfunktion {
     }
 
     private static int evaluateKingSafety(int kingR, int kingC, int blackNeighbors) {
-        if (Board.tronNichtVerlassen) {
-            if (blackNeighbors >= 1) {
-                return -blackNeighbors * blackNeighbors * 10;
-            } else {
-                return 10;
-            }
+
+        // König auf dem Thron: nicht positiv belohnen,
+        // sonst bleibt die KI mit dem König zu lange stehen.
+        if (kingR == 4 && kingC == 4) {
+            return -blackNeighbors * 80;
         }
 
+        /*
+        // Neben dem Thron ist gefährlich, aber nicht automatisch katastrophal.
         if (isKingNextToThrone(kingR, kingC)) {
-            int value = blackNeighbors + 10;
-            return -value * value * 10;
+            return -blackNeighbors * 120;
         }
 
-        return -blackNeighbors * blackNeighbors * 30;
+         */
+
+        // Normalfall: schwarze Nachbarn sind sehr gefährlich.
+        return -blackNeighbors * blackNeighbors * 120;
     }
 
     private static boolean isKingNextToThrone(int kingR, int kingC) {
@@ -126,9 +146,13 @@ public class Bewertungsfunktion {
         int nc = c + dc;
 
         while (b.isInside(nr, nc)) {
-            if (!b.isEmpty(nr, nc)) return false;
+            if (b.isCorner(nr, nc)) {
+                return true;
+            }
 
-            if (b.isCorner(nr, nc)) return true;
+            if (!b.isEmpty(nr, nc)) {
+                return false;
+            }
 
             nr += dr;
             nc += dc;
@@ -142,31 +166,33 @@ public class Bewertungsfunktion {
 
         for (int i = 0; i < 9; i++) {
             for (int j = 0; j < 8; j++) {
+
                 if (b.get(i, j) == Piece.BLACK && b.get(i, j + 1) == Piece.BLACK) {
-                    wallScore += 20;
+                    wallScore += 40;
                 } else if (j < 7 &&
                         b.get(i, j) == Piece.BLACK &&
                         b.get(i, j + 1) == Piece.EMPTY &&
                         b.get(i, j + 2) == Piece.BLACK) {
-                    wallScore += 10;
+                    wallScore += 30;
                 }
 
                 if (b.get(j, i) == Piece.BLACK && b.get(j + 1, i) == Piece.BLACK) {
-                    wallScore += 20;
+                    wallScore += 40;
                 } else if (j < 7 &&
                         b.get(j, i) == Piece.BLACK &&
                         b.get(j + 1, i) == Piece.EMPTY &&
                         b.get(j + 2, i) == Piece.BLACK) {
-                    wallScore += 10;
+                    wallScore += 20;
                 }
             }
         }
 
+        // Schwarze Mauern sind gut für Schwarz, also negativ für Weiß.
         return -wallScore;
     }
 
     private static int evaluateSandwichDanger(Board b, int kingR, int kingC) {
-        if (Board.tronNichtVerlassen) return 0;
+        if (kingR == 4 && kingC == 4) return 0;
 
         int dangerScore = 0;
 
@@ -178,9 +204,9 @@ public class Bewertungsfunktion {
             int ac = kingC - d[1];
 
             if (b.isInside(pr, pc) && b.isInside(ar, ac)) {
-                if (b.get(pr, pc) == Piece.BLACK && b.get(ar, ac) == Piece.EMPTY) {
+                if (b.get(pr, pc) == Piece.BLACK && b.isEmpty(ar, ac)) {
                     if (canBlackReach(b, ar, ac)) {
-                        dangerScore -= 400;
+                        dangerScore -= 1000;
                     }
                 }
             }
@@ -190,15 +216,33 @@ public class Bewertungsfunktion {
     }
 
     private static boolean canBlackReach(Board b, int targetR, int targetC) {
+        if (!b.isInside(targetR, targetC)) return false;
+        if (!b.isEmpty(targetR, targetC)) return false;
+        if (b.isForbiddenFor(targetR, targetC, Piece.BLACK)) return false;
+
         for (int[] d : DIRS) {
             int nr = targetR + d[0];
             int nc = targetC + d[1];
 
             while (b.isInside(nr, nc)) {
-                int piece = b.get(nr, nc);
 
-                if (piece == Piece.BLACK) return true;
-                if (piece != Piece.EMPTY) break;
+                if (b.get(nr, nc) == Piece.BLACK) {
+                    return true;
+                }
+
+                if (b.isThrone(nr, nc)) {
+                    nr += d[0];
+                    nc += d[1];
+                    continue;
+                }
+
+                if (!b.isEmpty(nr, nc)) {
+                    break;
+                }
+
+                if (b.isForbiddenFor(nr, nc, Piece.BLACK)) {
+                    break;
+                }
 
                 nr += d[0];
                 nc += d[1];
@@ -215,23 +259,114 @@ public class Bewertungsfunktion {
             int nr = kingR + d[0];
             int nc = kingC + d[1];
 
-            boolean lineClear = true;
-
             while (b.isInside(nr, nc)) {
-                if (b.get(nr, nc) == Piece.BLACK) {
-                    lineClear = false;
+                if (b.isCorner(nr, nc)) {
+                    lineScore += 500;
+                    break;
+                }
+
+                if (!b.isEmpty(nr, nc)) {
                     break;
                 }
 
                 nr += d[0];
                 nc += d[1];
             }
-
-            if (lineClear) {
-                lineScore += 150;
-            }
         }
 
         return lineScore;
+    }
+
+    // ================================================================
+    // Gefahr normaler weißer Figuren
+    // ================================================================
+
+    private static int evaluateWhiteSoldierDanger(Board b) {
+        int penalty = 0;
+
+        for (int r = 0; r < 9; r++) {
+            for (int c = 0; c < 9; c++) {
+                if (b.get(r, c) == Piece.WHITE) {
+                    if (whiteSoldierCanBeCapturedNext(b, r, c)) {
+                        penalty -= 250;
+                    }
+                }
+            }
+        }
+
+        return penalty;
+    }
+
+    private static boolean whiteSoldierCanBeCapturedNext(Board b, int r, int c) {
+        for (int[] d : DIRS) {
+            int r1 = r + d[0];
+            int c1 = c + d[1];
+
+            int r2 = r - d[0];
+            int c2 = c - d[1];
+
+            if (isHostileForWhiteSoldier(b, r1, c1) && canBlackMoveTo(b, r2, c2)) {
+                return true;
+            }
+
+            if (isHostileForWhiteSoldier(b, r2, c2) && canBlackMoveTo(b, r1, c1)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static boolean isHostileForWhiteSoldier(Board b, int r, int c) {
+        if (!b.isInside(r, c)) {
+            return false;
+        }
+
+        return b.get(r, c) == Piece.BLACK;
+    }
+
+    private static boolean canBlackMoveTo(Board b, int targetR, int targetC) {
+        if (!b.isInside(targetR, targetC)) {
+            return false;
+        }
+
+        if (!b.isEmpty(targetR, targetC)) {
+            return false;
+        }
+
+        if (b.isForbiddenFor(targetR, targetC, Piece.BLACK)) {
+            return false;
+        }
+
+        for (int[] d : DIRS) {
+            int r = targetR + d[0];
+            int c = targetC + d[1];
+
+            while (b.isInside(r, c)) {
+
+                if (b.get(r, c) == Piece.BLACK) {
+                    return true;
+                }
+
+                if (b.isThrone(r, c)) {
+                    r += d[0];
+                    c += d[1];
+                    continue;
+                }
+
+                if (!b.isEmpty(r, c)) {
+                    break;
+                }
+
+                if (b.isForbiddenFor(r, c, Piece.BLACK)) {
+                    break;
+                }
+
+                r += d[0];
+                c += d[1];
+            }
+        }
+
+        return false;
     }
 }

@@ -3,7 +3,7 @@ import java.util.List;
 
 public class Board {
 
-    public static boolean tronNichtVerlassen = true;
+    //public static boolean tronNichtVerlassen = true;
 
     private int[][] board = new int[9][9];
 
@@ -46,7 +46,7 @@ public class Board {
     }
 
     public boolean isEmpty(int r, int c) {
-        return board[r][c] == Piece.EMPTY;
+        return board[r][c] == Piece.EMPTY || board[r][c] == Piece.CORNER;
     }
 
     public boolean isCorner(int r, int c) {
@@ -60,10 +60,12 @@ public class Board {
         return (r == 4 && c == 4);
     }
 
+    //14.06 GEÄNDERT
     public boolean isForbiddenFor(int r, int c, int piece) {
-        if (piece == Piece.KING && tronNichtVerlassen) {
-            // König darf den Start-Thron betreten
-            return isCorner(r, c);
+        if (piece == Piece.KING) {
+            // König darf in die Ecke, aber nicht auf Thron zurückkehren
+            //return isCorner(r,c);
+            return isThrone(r, c);
         } else {
             // alle normalen Steine dürfen NIE Thron oder Ecken betreten
             return isThrone(r, c) || isCorner(r, c);
@@ -83,28 +85,34 @@ public class Board {
         // Brett
         for (int r = 0; r < 9; r++) {
             System.out.print((r + 1) + " ");
+
             for (int c = 0; c < 9; c++) {
+                // SICHERHEITS-CHECK: Falls das interne Array beschädigt
+                // oder kürzer als 9 Elemente ist, drucke ein leeres Feld
+                if (board[r] == null || c >= board[r].length) {
+                    System.out.print("- ");
+                    continue;
+                }
+
                 int piece = board[r][c];
 
-                // König auf dem Thron
+                // 1. Spezieller Thron- und Ecken-Check
                 if (piece == Piece.KING && isThrone(r, c)) {
                     System.out.print("X ");
-                }
-                // Leerer Thron oder leere Ecke
-                else if (piece == Piece.EMPTY && (isThrone(r, c) || isCorner(r, c))) {
+                } else if (piece == Piece.EMPTY && (isThrone(r, c) || isCorner(r, c))) {
                     System.out.print("H ");
-                }
-                // Normale Felder
-                else {
+                } else {
+                    // 2. Regulärer Figuren-Check mit default-Absicherung
                     switch (piece) {
-                        case Piece.EMPTY -> System.out.print("- ");
-                        case Piece.BLACK -> System.out.print("1 ");
-                        case Piece.WHITE -> System.out.print("0 ");
-                        case Piece.KING  -> System.out.print("X ");
+                        case Piece.EMPTY: System.out.print("- "); break;
+                        case Piece.BLACK: System.out.print("1 "); break;
+                        case Piece.WHITE: System.out.print("0 "); break;
+                        case Piece.KING:  System.out.print("X "); break;
+                        default:          System.out.print("- "); break; // Falls ein ungültiger Int-Wert im Board liegt
                     }
                 }
             }
-            System.out.println();
+            System.out.println(); // Beendet die aktuelle Zeile sauber
         }
     }
 }
