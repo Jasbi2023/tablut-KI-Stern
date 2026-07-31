@@ -1,3 +1,9 @@
+package spielregeln;
+
+import tablut.Board;
+import tablut.Piece;
+import tablut.Zug;
+
 public class SchlagRegeln {
     private static final int[][] DIRS = {
             {-1, 0}, {1, 0}, {0, -1}, {0, 1}
@@ -37,12 +43,14 @@ public class SchlagRegeln {
         if (!isEnemyPiece(victimPiece, player)) {
             return;
         }
+
         if (victimPiece == Piece.KING) {
             if (player == Piece.BLACK) {
                 checkKingCapture(b, victimRow, victimCol);
             }
             return;
         }
+
         int behindRow = victimRow + dirRow;
         int behindCol = victimCol + dirCol;
 
@@ -69,10 +77,10 @@ public class SchlagRegeln {
 
     private boolean isOwnCaptureSupport(Board b, int r, int c, int player) {
         int piece = b.get(r, c);
-
         if (piece == player) {
             return true;
         }
+
         if (player == Piece.WHITE && piece == Piece.KING) {
             return true;
         }
@@ -157,3 +165,4 @@ public class SchlagRegeln {
     }
 
 }
+

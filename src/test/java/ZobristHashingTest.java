@@ -1,4 +1,9 @@
+import KI.TT.ZobristHashing;
 import org.junit.jupiter.api.Test;
+import tablut.Board;
+import tablut.GameState;
+import tablut.Piece;
+import tablut.Zug;
 
 import static org.junit.jupiter.api.Assertions.*;
 

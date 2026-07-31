@@ -1,3 +1,9 @@
+package spielregeln;
+
+import tablut.Board;
+import tablut.Piece;
+import tablut.Zug;
+
 import java.util.ArrayList;
 import java.util.List;
 

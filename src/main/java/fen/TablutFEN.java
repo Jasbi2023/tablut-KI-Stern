@@ -1,3 +1,8 @@
+package fen;
+
+import tablut.Board;
+import tablut.Piece;
+
 public class TablutFEN {
 
     public static Board fromFEN(String fen) {

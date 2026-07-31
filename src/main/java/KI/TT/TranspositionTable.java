@@ -1,3 +1,5 @@
+package KI.TT;
+
 import java.util.HashMap;
 import java.util.Map;
 

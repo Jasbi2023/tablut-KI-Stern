@@ -1,3 +1,10 @@
+package KI;
+
+import tablut.Bewertungsfunktion;
+import tablut.GameState;
+import tablut.Piece;
+import tablut.Zug;
+
 import java.util.List;
 
 public class Minimax {

@@ -1,3 +1,5 @@
+package tablut;
+
 public class Zug {
 
     public int fromRow, fromCol;

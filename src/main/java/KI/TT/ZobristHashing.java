@@ -1,9 +1,27 @@
+package KI.TT;
+
+import tablut.Board;
+import tablut.GameState;
+import tablut.Piece;
+
 import java.util.Random;
 
 public final class ZobristHashing {
 
     private static final int SIZE = 9;
     private static final int PIECE_TYPES = 3;
+
+    /**
+     * Grundidee von Zobrist Hashing
+     *
+     * Für jede Kombination aus
+     *
+     * Feld (r,c)
+     * Figurentyp
+     *
+     * wird eine zufällige 64-Bit-Zahl erzeugt.
+     */
+
     private static final long[][][] PIECE_KEYS = new long[SIZE][SIZE][PIECE_TYPES];
     private static final long WHITE_TO_MOVE;
     private static final long BLACK_TO_MOVE;

@@ -1,3 +1,12 @@
+package KI;
+
+import KI.TT.BoundType;
+import KI.TT.TTEntry;
+import KI.TT.TranspositionTable;
+import spielregeln.Zuggenerator;
+import tablut.*;
+import KI.evoLernen.EvaluationWeights;
+
 import java.util.List;
 
 public class AlphaBeta {
@@ -13,11 +22,22 @@ public class AlphaBeta {
 
     private static class TimeoutException extends RuntimeException {
     }
+    private static final EvaluationWeights DEFAULT_WEIGHTS = new EvaluationWeights();
+    private static EvaluationWeights weights = DEFAULT_WEIGHTS;
+
+    public static void setWeights(EvaluationWeights newWeights) {
+        EvaluationWeights next = newWeights != null ? newWeights : DEFAULT_WEIGHTS;
+
+        if (weights != next) {
+            weights = next;
+            clearTT();
+        }
+    }
 
     public static Zug search(GameState s, int depth, long timeMs) {
         nodes = 0;
         completed = false;
-        bestValue = Bewertungsfunktion.evaluate(s);
+        bestValue = Bewertungsfunktion.evaluateWeighted(s, weights);
         endTime = System.currentTimeMillis() + timeMs;
 
         Zug best = null;
@@ -112,9 +132,8 @@ public class AlphaBeta {
         int originalBeta = beta;
 
         // GEÄNDERT (Fix 2 - inkrementelles Zobrist):
-        // Vorher: ZobristHashing.hash(s) iterierte alle 81 Felder bei jedem Aufruf → O(81).
-        // Jetzt: s.getZobristHash() gibt den bereits gespeicherten Hash direkt zurück → O(1).
-        // Der Hash wird in GameState.makeMove/undoMove inkrementell aktualisiert.
+        // Vorher: ZobristHashing.hash(s) iterierte alle 81 Felder bei jedem Aufruf → O(81)
+        // Jetzt: s.getZobristHash() gibt den bereits gespeicherten Hash direkt zurück → O(1)
         long hash = s.getZobristHash();
 
         TTEntry entry = tt.get(hash);
@@ -143,7 +162,7 @@ public class AlphaBeta {
         List<Zug> moves = s.getPossibleMoves();
 
         if (moves.isEmpty()) {
-            return Bewertungsfunktion.evaluate(s);
+            return Bewertungsfunktion.evaluateWeighted(s,weights);
         }
 
         // GEÄNDERT (Fix 3 - doppelter Sort entfernt):
@@ -228,7 +247,7 @@ public class AlphaBeta {
         List<Zug> moves = s.getPossibleMoves();
 
         if (moves.isEmpty()) {
-            return Bewertungsfunktion.evaluate(s);
+            return Bewertungsfunktion.evaluateWeighted(s, weights);
         }
 
         // GEÄNDERT (Fix 3 - doppelter Sort entfernt): siehe Kommentar in max()
@@ -459,7 +478,7 @@ public class AlphaBeta {
         checkTime();
         nodes++;
 
-        int stand = Bewertungsfunktion.evaluate(state);
+        int stand = Bewertungsfunktion.evaluateWeighted(state, weights);
 
         if (stand >= beta) return beta;
         if (stand > alpha) alpha = stand;
@@ -492,7 +511,7 @@ public class AlphaBeta {
         checkTime();
         nodes++;
 
-        int stand = Bewertungsfunktion.evaluate(state);
+        int stand = Bewertungsfunktion.evaluateWeighted(state, weights);
 
         if (stand <= alpha) return alpha;
         if (stand < beta)   beta = stand;

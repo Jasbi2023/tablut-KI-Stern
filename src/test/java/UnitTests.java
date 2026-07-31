@@ -1,4 +1,9 @@
+import fen.TablutFEN;
 import org.junit.jupiter.api.Test;
+import spielregeln.Zuggenerator;
+import tablut.Board;
+import tablut.Piece;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class UnitTests {
@@ -7,7 +12,7 @@ public class UnitTests {
     void testGruppeA1(){
         Board b = TablutFEN.fromFEN("x7x/9/9/9/9/9/3s5/1k7/x7x");
         Zuggenerator gen = new Zuggenerator();
-        int zuege = gen.generateMoves(b,Piece.WHITE).size();
+        int zuege = gen.generateMoves(b, Piece.WHITE).size();
         assertEquals(16,zuege);
     }
 

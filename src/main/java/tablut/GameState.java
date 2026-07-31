@@ -1,3 +1,8 @@
+package tablut;
+
+import KI.TT.ZobristHashing;
+import spielregeln.Zuggenerator;
+
 public class GameState {
 
     private Board board;
@@ -147,3 +152,4 @@ public class GameState {
         }
     }
 }
+

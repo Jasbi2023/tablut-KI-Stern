@@ -1,3 +1,7 @@
+package KI.TT;
+
+import tablut.Zug;
+
 public class TTEntry { //repräsentiert einen Eintrag in der Tabelle
     public final long hash; //Zu welcher Stellung gehört der Eintrag?
     public final int depth;//Wie tief wurde gesucht?

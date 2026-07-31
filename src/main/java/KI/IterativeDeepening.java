@@ -1,3 +1,9 @@
+package KI;
+
+import tablut.Bewertungsfunktion;
+import tablut.GameState;
+import tablut.Zug;
+
 public class IterativeDeepening {
 
     public static int lastCompletedDepth;
@@ -11,7 +17,7 @@ public class IterativeDeepening {
         Zug best = null;
 
         lastCompletedDepth=0;
-        lastBestValue=Bewertungsfunktion.evaluate(s);
+        lastBestValue= Bewertungsfunktion.evaluate(s);
         lastNodes=0;
 
         for (int depth=1; ; depth++) { //keine feste obere Grenze
@@ -62,3 +68,4 @@ public class IterativeDeepening {
         return best;
     }
 }
+

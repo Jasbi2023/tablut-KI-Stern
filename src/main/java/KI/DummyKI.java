@@ -1,3 +1,9 @@
+package KI;
+
+import spielregeln.Zuggenerator;
+import tablut.Board;
+import tablut.Zug;
+
 import java.util.List;
 import java.util.Random;
 
@@ -12,3 +18,4 @@ public class DummyKI {
         return moves.get(rng.nextInt(moves.size()));
     }
 }
+
